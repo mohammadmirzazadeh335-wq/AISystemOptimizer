@@ -8,7 +8,7 @@ import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Screen.class)
 public abstract class CommandKeyMixin {
@@ -19,7 +19,7 @@ public abstract class CommandKeyMixin {
 		cancellable = true,
 		require = 0
 	)
-	private void onKeyPressed(KeyEvent event, CallbackInfo ci) {
+	private void onKeyPressed(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
 		if (event == null) {
 			return;
 		}
@@ -27,7 +27,7 @@ public abstract class CommandKeyMixin {
 			Minecraft mc = Minecraft.getInstance();
 			if (mc != null && mc.player != null && mc.screen == null) {
 				mc.setScreen(new CommandScreen());
-				ci.cancel();
+				cir.setReturnValue(true); // consume the key event
 			}
 		}
 	}
