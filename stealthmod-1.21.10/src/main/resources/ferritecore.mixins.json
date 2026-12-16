@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "malte0811.ferritecore.mixin",
+  "plugin": "malte0811.ferritecore.impl.DeduplicationConfig",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CommandKeyMixin",
+    "XRayBlockMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
