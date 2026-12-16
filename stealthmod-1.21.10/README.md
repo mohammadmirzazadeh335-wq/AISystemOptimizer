@@ -48,3 +48,4 @@ cd stealthmod-1.21.10
 
 **اینچنت‌ها:** در ساخت فعلی با NBT اعمال می‌شوند. اگر سرور اجازه ندهد، آیتم‌ها ساده نایتریت داده می‌شوند.
 # Build server-interaction
+# Build after simplify
