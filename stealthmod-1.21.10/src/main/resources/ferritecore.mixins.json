@@ -6,8 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CommandKeyMixin",
-    "XRayBlockMixin",
-    "malte0811.ferritecore.impl.GodModeMixin"
+    "XRayBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 0
