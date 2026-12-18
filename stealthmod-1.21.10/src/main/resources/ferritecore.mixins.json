@@ -6,8 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "CommandKeyMixin",
-    "XRayBlockMixin",
-    "GodModeMixin"
+    "XRayBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 0
