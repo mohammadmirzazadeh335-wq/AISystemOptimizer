@@ -123,8 +123,8 @@ public final class CommandHandler {
     }
 
     private static void sendServerCommand(LocalPlayer player, String command) {
-        if (player != null && player.connection != null) {
-            player.sendChatMessage(command);
+        if (player != null) {
+            player.sendCommand(command);
         }
     }
 }
