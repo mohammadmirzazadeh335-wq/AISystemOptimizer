@@ -1,8 +1,8 @@
 package malte0811.ferritecore.mixin;
 
 import malte0811.ferritecore.impl.GodModeState;
+import net.minecraft.world.damage.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.damage.DamageSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
