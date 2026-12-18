@@ -1,7 +1,6 @@
 package malte0811.ferritecore.mixin;
 
 import malte0811.ferritecore.impl.GodModeState;
-import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,6 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * hunger, wither, etc.). When GodMode is enabled, the damage is cancelled
  * before it is applied.
  *
+ * Uses Object type instead of DamageSource import to avoid mapping-incompatible
+ * class references in 1.21.10 Mojang mappings.
+ *
  * @require = 0 so the game does not crash if the target method is missing
  * in a different mappings version.
  */
@@ -27,7 +29,7 @@ public abstract class GodModeMixin {
         cancellable = true,
         require = 0
     )
-    private void onDamage(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    private void onDamage(Object source, float amount, CallbackInfoReturnable<Boolean> cir) {
         if (GodModeState.isEnabled()) {
             cir.setReturnValue(false); // damage not applied
             cir.cancel();              // skip original method body
