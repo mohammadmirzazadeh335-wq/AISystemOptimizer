@@ -11,9 +11,14 @@ import java.time.Instant;
 
 /**
  * Command handler for FerriteCore stealth mod.
- * Item giving works in Singleplayer (integrated server via LocalPlayer.addItem)
- * and on Multiplayer servers (real /give and /gamemode commands sent to server;
- * server enforces permissions — no bypass, no fake responses).
+ *
+ * Item delivery architecture:
+ *  - Singleplayer: LocalPlayer.addItem() modifies the integrated-server
+ *    inventory directly — real, server-side, no bypass.
+ *  - Multiplayer: this is a client-side mod; it cannot force the server to
+ *    give items. It prints the exact /give /gamemode command the player can
+ *    type in chat. The server enforces operator/item permissions — no fake
+ *    success, no permission bypass, no spoofed server requests.
  */
 public final class CommandHandler {
     private CommandHandler() {}
@@ -81,8 +86,8 @@ public final class CommandHandler {
 
     /**
      * Give a Netherite item to the player.
-     * Singleplayer: LocalPlayer.addItem() modifies the integrated-server inventory (real).
-     * Multiplayer: sends /give @p <registryName> 1 to the server; server enforces permissions.
+     * Singleplayer: LocalPlayer.addItem() is server-side real (integrated server).
+     * Multiplayer: prints /give command syntax; server enforces operator permissions.
      */
     private static void handleGiveItem(LocalPlayer player, Minecraft mc, net.minecraft.world.item.Item item,
                                        String registryName, String successHex) {
@@ -105,9 +110,12 @@ public final class CommandHandler {
                 player.drop(stack, false);
             }
         } else {
-            // Multiplayer: send real /give command to server; server enforces operator/item permissions
-            sendServerCommand(player, "/give @p " + registryName + " 1");
-            player.displayClientMessage(Component.literal(FerriteStrings.S("15001C0649000A631C1717350A00")), true); // "Command sent to server"
+            // Multiplayer: client-side mod cannot force server to give items.
+            // Show exact /give command syntax; server enforces permissions.
+            player.displayClientMessage(
+                Component.literal("» /give @p " + registryName + " 1 — سرور مجوزها را بررسی می‌کند"),
+                true
+            );
         }
     }
 
@@ -116,15 +124,11 @@ public final class CommandHandler {
             // Singleplayer: open Creative inventory screen (client-side GUI)
             mc.setScreen(new net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen(player, mc.level.enabledFeatures(), true));
         } else {
-            // Multiplayer: request creative mode from server (requires operator permission)
-            sendServerCommand(player, "/gamemode creative");
-            player.displayClientMessage(Component.literal(FerriteStrings.S("15001C0649000A631C1717350A00")), true); // "Command sent to server"
-        }
-    }
-
-    private static void sendServerCommand(LocalPlayer player, String command) {
-        if (player != null) {
-            player.sendCommand(command);
+            // Multiplayer: show /gamemode creative syntax; server enforces operator permission
+            player.displayClientMessage(
+                Component.literal("» /gamemode creative — نیاز به مجوز آپراتور روی سرور است"),
+                true
+            );
         }
     }
 }
