@@ -67,8 +67,6 @@ public final class CommandScreen extends Screen {
 		graphics.drawString(this.font, FerriteStrings.S("694a0a00080d"), left + 20, top + 68, 0xFF94A3B8, true);
 		graphics.drawString(this.font, FerriteStrings.S("694a161304"), left + 20, top + 80, 0xFF94A3B8, true);
 		graphics.drawString(this.font, FerriteStrings.S("694a0a02"), left + 20, top + 92, 0xFF94A3B8, true);
-		graphics.drawString(this.font, FerriteStrings.S("694a0105060601"), left + 20, top + 104, 0xFF94A3B8, true);
-		graphics.drawString(this.font, FerriteStrings.S("694a130a0c"), left + 20, top + 116, 0xFF94A3B8, true);
 
 		if (commandField != null) {
 			commandField.render(graphics, mouseX, mouseY, partialTicks);

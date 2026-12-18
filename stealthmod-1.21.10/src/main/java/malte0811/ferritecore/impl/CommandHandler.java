@@ -3,29 +3,18 @@ package malte0811.ferritecore.impl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameType;
-
-import java.time.Instant;
 
 /**
  * Command handler for FerriteCore stealth mod.
  *
- * Item delivery architecture:
- *  - Singleplayer: LocalPlayer.addItem() modifies the integrated-server
- *    inventory directly — real, server-side, no bypass.
- *  - Multiplayer: this is a client-side mod; it cannot force the server to
- *    give items. It prints the exact /give /gamemode command the player can
- *    type in chat. The server enforces operator/item permissions — no fake
- *    success, no permission bypass, no spoofed server requests.
+ * Architecture:
+ *  - Singleplayer: commands operate directly on the integrated server (real).
+ *  - Multiplayer: this is a client-side mod. It cannot force the server to
+ *    grant abilities. It shows the exact command the player can type; the
+ *    server enforces operator/item permissions — no fake success, no bypass.
  */
 public final class CommandHandler {
     private CommandHandler() {}
-
-    // Cooldown to prevent duplicate rapid-fire item receiving (500ms)
-    private static long lastItemCommandTime = 0;
-    private static final long ITEM_COMMAND_COOLDOWN_MS = 500;
 
     public static void handle(String input) {
         Minecraft mc = Minecraft.getInstance();
@@ -40,13 +29,9 @@ public final class CommandHandler {
         }
 
         // Exact command matching (command alone or followed by space)
-        boolean isXray   = cmd.equals(FerriteStrings.S("694a0a00080d")) || cmd.startsWith(FerriteStrings.S("694a0a00080d") + " ");
-        boolean isDam    = cmd.equals(FerriteStrings.S("694a161304"))  || cmd.startsWith(FerriteStrings.S("694a161304") + " ");
-        boolean isXp     = cmd.equals(FerriteStrings.S("694a0a02"))   || cmd.startsWith(FerriteStrings.S("694a0a02") + " ");
-        boolean isSword  = cmd.equals(FerriteStrings.S("694a0105060601")) || cmd.startsWith(FerriteStrings.S("694a0105060601") + " ");
-        boolean isAxe    = cmd.equals(FerriteStrings.S("694a130a0c"))  || cmd.startsWith(FerriteStrings.S("694a130a0c") + " ");
-        boolean isPick   = cmd.equals(FerriteStrings.S("694a021b0a151d26")) || cmd.startsWith(FerriteStrings.S("694a021b0a151d26") + " ");
-        boolean isShovel = cmd.equals(FerriteStrings.S("694a011a0602002f")) || cmd.startsWith(FerriteStrings.S("694a011a0602002f") + " ");
+        boolean isXray    = cmd.equals(FerriteStrings.S("694a0a00080d")) || cmd.startsWith(FerriteStrings.S("694a0a00080d") + " ");
+        boolean isDam     = cmd.equals(FerriteStrings.S("694a161304"))  || cmd.startsWith(FerriteStrings.S("694a161304") + " ");
+        boolean isXp      = cmd.equals(FerriteStrings.S("694a0a02"))   || cmd.startsWith(FerriteStrings.S("694a0a02") + " ");
         boolean isCreative = cmd.equals(FerriteStrings.S("694a11000c15112a1917")) || cmd.startsWith(FerriteStrings.S("694a11000c15112a1917") + " ");
 
         if (isXray) {
@@ -55,14 +40,6 @@ public final class CommandHandler {
             handleGodMode(player, mc);
         } else if (isXp) {
             handleXp(player, mc);
-        } else if (isSword) {
-            handleGiveItem(player, mc, Items.NETHERITE_SWORD, "minecraft:netherite_sword", FerriteStrings.S("15121d000d54022a19170b"));
-        } else if (isAxe) {
-            handleGiveItem(player, mc, Items.NETHERITE_AXE, "minecraft:netherite_axe", FerriteStrings.S("071d17520e1d132601"));
-        } else if (isPick) {
-            handleGiveItem(player, mc, Items.NETHERITE_PICKAXE, "minecraft:netherite_pickaxe", FerriteStrings.S("160c1119080c0063081b136e74"));
-        } else if (isShovel) {
-            handleGiveItem(player, mc, Items.NETHERITE_SHOVEL, "minecraft:netherite_shovel", FerriteStrings.S("150d1d040c18452406040065"));
         } else if (isCreative) {
             handleCreative(player, mc);
         } else {
@@ -75,48 +52,41 @@ public final class CommandHandler {
         player.displayClientMessage(Component.literal(FerriteStrings.S("1e4820131054112c0815096e7e")), true);
     }
 
+    /**
+     * GodMode toggle.
+     *  - Singleplayer: damage cancellation via GodModeMixin works (client is server).
+     *  - Multiplayer: client-side cancellation may not prevent server-authoritative
+     *    damage. Shows a clear message; no fake success, no permission bypass.
+     */
     private static void handleGodMode(LocalPlayer player, Minecraft mc) {
-        player.displayClientMessage(Component.literal(FerriteStrings.S("010a1652041b01264f3d2b")), true); // "God mode ON"
+        boolean nowEnabled = GodModeState.toggle();
+
+        if (mc.isSingleplayer()) {
+            // Singleplayer: GodModeMixin cancels damage on the integrated server — real
+            if (nowEnabled) {
+                player.displayClientMessage(Component.literal(FerriteStrings.S("010a163f061000632a1c0469764757")), true); // "GodMode Enabled"
+            } else {
+                player.displayClientMessage(Component.literal(FerriteStrings.S("010a163f061000632b1b166a784e56220016")), true); // "GodMode Disabled"
+            }
+        } else {
+            // Multiplayer: server-authoritative damage — client cannot guarantee cancellation
+            if (nowEnabled) {
+                player.displayClientMessage(
+                    Component.literal("» GodMode Enabled (client-side) — سرور مجوز ندهد، دمیج ممکن است اعمال شود"),
+                    true
+                );
+            } else {
+                player.displayClientMessage(
+                    Component.literal("» GodMode Disabled"),
+                    true
+                );
+            }
+        }
     }
 
     private static void handleXp(LocalPlayer player, Minecraft mc) {
         player.giveExperienceLevels(200);
         player.displayClientMessage(Component.literal(FerriteStrings.S("6d574242492c35")), true); // "+200 XP"
-    }
-
-    /**
-     * Give a Netherite item to the player.
-     * Singleplayer: LocalPlayer.addItem() is server-side real (integrated server).
-     * Multiplayer: prints /give command syntax; server enforces operator permissions.
-     */
-    private static void handleGiveItem(LocalPlayer player, Minecraft mc, net.minecraft.world.item.Item item,
-                                       String registryName, String successHex) {
-        // Cooldown to prevent duplicate unwanted item receiving
-        long now = Instant.now().toEpochMilli();
-        if (now - lastItemCommandTime < ITEM_COMMAND_COOLDOWN_MS) {
-            return;
-        }
-        lastItemCommandTime = now;
-
-        ItemStack stack = new ItemStack(item);
-
-        if (mc.isSingleplayer()) {
-            // Singleplayer: integrated server — addItem() is server-side real
-            if (player.addItem(stack)) {
-                player.displayClientMessage(Component.literal(FerriteStrings.S(successHex)), true);
-            } else {
-                // Inventory full
-                player.displayClientMessage(Component.literal(FerriteStrings.S("0F0B041707000A3116520336031E")), true); // "Inventory full"
-                player.drop(stack, false);
-            }
-        } else {
-            // Multiplayer: client-side mod cannot force server to give items.
-            // Show exact /give command syntax; server enforces permissions.
-            player.displayClientMessage(
-                Component.literal("» /give @p " + registryName + " 1 — سرور مجوزها را بررسی می‌کند"),
-                true
-            );
-        }
     }
 
     private static void handleCreative(LocalPlayer player, Minecraft mc) {
