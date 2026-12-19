@@ -37,88 +37,18 @@ public final class ShopHelper {
 	}
 
 	// ------------------------------------------------------------------
-	// Persian text normalisation
+	// Persian text normalisation (implementation lives in PersianText so it
+	// can be unit tested without Minecraft on the classpath)
 	// ------------------------------------------------------------------
 
 	/** Canonical form: no invisible characters, unified letters and digits. */
 	public static String normalize(String text) {
-		if (text == null || text.isEmpty()) {
-			return "";
-		}
-		StringBuilder out = new StringBuilder(text.length());
-		boolean lastWasSpace = false;
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (isInvisible(c) || c == '\u00A7') {
-				continue;
-			}
-			c = fold(c);
-			if (c == ' ') {
-				if (lastWasSpace || out.length() == 0) {
-					continue;
-				}
-				lastWasSpace = true;
-				out.append(c);
-				continue;
-			}
-			lastWasSpace = false;
-			out.append(c);
-		}
-		return out.toString().strip();
+		return PersianText.normalize(text);
 	}
 
 	/** Canonical form with every whitespace character removed. */
 	public static String compact(String text) {
-		String normalized = normalize(text);
-		StringBuilder out = new StringBuilder(normalized.length());
-		for (int i = 0; i < normalized.length(); i++) {
-			char c = normalized.charAt(i);
-			if (!Character.isWhitespace(c)) {
-				out.append(c);
-			}
-		}
-		return out.toString();
-	}
-
-	private static boolean isInvisible(char c) {
-		return c == '\u200B'          // zero width space
-				|| c == '\u200C'      // ZWNJ (نیم‌فاصله)
-				|| c == '\u200D'      // ZWJ
-				|| c == '\u200E'      // LRM
-				|| c == '\u200F'      // RLM
-				|| c == '\u202A' || c == '\u202B' || c == '\u202C'
-				|| c == '\u202D' || c == '\u202E'
-				|| c == '\u2066' || c == '\u2067' || c == '\u2068' || c == '\u2069'
-				|| c == '\uFEFF'
-				|| c == '\u0640'                        // tatweel (کشیدگی)
-				|| (c >= '\u064B' && c <= '\u0652')     // Arabic diacritics
-				|| c == '\u0670';
-	}
-
-	private static char fold(char c) {
-		// Arabic letter variants -> Persian equivalents
-		switch (c) {
-			case '\u064A', '\u0649', '\u06D2':  // ي / ى / ے
-				return '\u06CC';                // ی
-			case '\u0643':                      // ك
-				return '\u06A9';                // ک
-			case '\u0629', '\u06C0':            // ة / ۀ
-				return '\u0647';                // ه
-			case '\u0622', '\u0623', '\u0625':  // آ / أ / إ
-				return '\u0627';                // ا
-			case '\u0624':                      // ؤ
-				return '\u0648';                // و
-			default:
-				break;
-		}
-		// Arabic-Indic and Persian digits -> ASCII digits
-		if (c >= '\u0660' && c <= '\u0669') {
-			return (char) ('0' + (c - '\u0660'));
-		}
-		if (c >= '\u06F0' && c <= '\u06F9') {
-			return (char) ('0' + (c - '\u06F0'));
-		}
-		return c;
+		return PersianText.compact(text);
 	}
 
 	// ------------------------------------------------------------------
@@ -139,40 +69,12 @@ public final class ShopHelper {
 		}
 	}
 
-	/** Keywords worth trying for one category name (plus a few server synonyms). */
 	private static List<String> keywordsOf(String categoryName) {
-		List<String> keywords = new ArrayList<>();
-		String compactName = compact(categoryName);
-		if (compactName.contains(compact("معدن"))) {
-			keywords.add(compact("معدن"));
-			keywords.add("mining");
-			keywords.add("mine");
-			keywords.add(compact("ماین"));
-		}
-		if (compactName.contains(compact("هیولا")) || compactName.contains(compact("دراپ"))) {
-			keywords.add(compact("هیولا"));
-			keywords.add(compact("دراپ"));
-			keywords.add("monster");
-			keywords.add("drop");
-			keywords.add(compact("ماب"));
-		}
-		// Also try every meaningful word of the configured name.
-		for (String word : normalize(categoryName).split("\\s+")) {
-			String w = compact(word);
-			if (w.length() >= 3 && !w.equals(compact("و")) && !keywords.contains(w)) {
-				keywords.add(w);
-			}
-		}
-		return keywords;
+		return PersianText.keywordsOf(categoryName);
 	}
 
 	private static boolean hitAnyKeyword(String compactText, List<String> keywords) {
-		for (String keyword : keywords) {
-			if (!keyword.isEmpty() && compactText.contains(keyword)) {
-				return true;
-			}
-		}
-		return false;
+		return PersianText.hitAnyKeyword(compactText, keywords);
 	}
 
 	/**

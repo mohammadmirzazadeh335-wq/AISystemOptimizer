@@ -36,6 +36,14 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Run Persian text matching self test
+        run: |
+          mkdir -p /tmp/bowbot-test
+          javac -encoding UTF-8 -d /tmp/bowbot-test \
+            src/main/java/dev/bowbot/PersianText.java \
+            src/test/java/dev/bowbot/PersianTextTest.java
+          java -Dfile.encoding=UTF-8 -cp /tmp/bowbot-test dev.bowbot.PersianTextTest
+
       - name: Build BowBot JAR
         run: |
           set -o pipefail
@@ -54,7 +62,7 @@ jobs:
           mkdir -p release
           {
             echo "=== BowBot fabric.mod.json ==="
-            unzip -p build/libs/bowbot-1.0.3.jar fabric.mod.json
+            unzip -p build/libs/bowbot-1.0.4.jar fabric.mod.json
             echo
             echo "=== fabric-api metadata ==="
             API_JAR=$(find ~/.gradle/caches -name "fabric-api-*" -name "*.jar" | grep -v sources | head -1)
@@ -67,11 +75,11 @@ jobs:
         run: |
           mkdir -p release
           rm -f release/*.jar
-          cp build/libs/bowbot-1.0.3.jar release/bowbot-1.0.3.jar
+          cp build/libs/bowbot-1.0.4.jar release/bowbot-1.0.4.jar
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f release/bowbot-1.0.3.jar release/deps-info.txt
-          git diff --cached --quiet || (git commit -m "Publish compiled bowbot-1.0.3.jar [skip ci]" && git push origin HEAD:${{ github.ref_name }})
+          git add -f release/bowbot-1.0.4.jar release/deps-info.txt
+          git diff --cached --quiet || (git commit -m "Publish compiled bowbot-1.0.4.jar [skip ci]" && git push origin HEAD:${{ github.ref_name }})
 
       - name: Upload BowBot JAR
         uses: actions/upload-artifact@v4
