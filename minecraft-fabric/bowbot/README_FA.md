@@ -27,7 +27,7 @@
 فایل کامپایل‌شده و تست‌شده از نظر بیلد، همین‌جا در ریپو موجود است:
 
 ```
-minecraft-fabric/bowbot/release/bowbot-1.0.0.jar
+minecraft-fabric/bowbot/release/bowbot-1.0.1.jar
 ```
 
 فقط همین یک فایل را کپی کن داخل پوشه‌ی `.minecraft/mods` و بازی را با Fabric Loader اجرا کن. همین!
@@ -41,17 +41,18 @@ cd minecraft-fabric/bowbot
 ./gradlew build        # در ویندوز: gradlew.bat build
 ```
 
-خروجی در `build/libs/bowbot-1.0.0.jar` ساخته می‌شود. (بیلد خودکار روی GitHub Actions هم تنظیم شده است.)
+خروجی در `build/libs/bowbot-1.0.1.jar` ساخته می‌شود. (بیلد خودکار روی GitHub Actions هم تنظیم شده است.)
 
-خروجی در `build/libs/bowbot-1.0.0.jar` ساخته می‌شود.
-
-> اگر `gradlew` خطای «wrapper jar» داد، یک بار با Gradle نصب‌شده روی سیستم اجرا کن: `gradle wrapper --gradle-version 8.10.2` و بعد دوباره `./gradlew build`.
+> اگر `gradlew` خطای «wrapper jar» داد، یک بار با Gradle نصب‌شده روی سیستم اجرا کن: `gradle wrapper --gradle-version 9.7.1` و بعد دوباره `./gradlew build`.
 
 ## نصب
 
 1. Fabric Loader 1.21.10 را روی Minecraft نصب کن (از [fabricmc.net](https://fabricmc.net/use/)).
-2. فایل `bowbot-1.0.0.jar` و فایل **Fabric API** مخصوص 1.21.10 را در پوشه‌ی `mods` بازی بریز.
-3. بازی را اجرا کن و وارد سرور شو.
+2. فایل `bowbot-1.0.1.jar` را در پوشه‌ی `mods` بازی بریز.
+3. **Fabric API** مخصوص 1.21.10 را هم در همان پوشه بریز: `fabric-api-0.138.4+1.21.10.jar` از
+   [Modrinth](https://modrinth.com/mod/fabric-api/version/0.138.4+1.21.10) — بدون این فایل، بازی با خطای
+   «fabric-api is missing» بالا نمی‌آید.
+4. بازی را اجرا کن و وارد سرور شو.
 
 ## استفاده
 
@@ -128,6 +129,12 @@ Stick | .   | String
 - **«sell failed»**: هیچ‌کدام از `sellCommands` کمان را نفروخت. سینتکس درست سرورت را در کانفیگ بنویس (مثلاً فقط `["sellitem hand"]`).
 - **اینونتوری پر است**: بات قبل از خرید/ساخت چک می‌کند؛ کمی جا خالی کن (هر کمان ۱ اسلات می‌خواهد چون Bow استک نمی‌شود).
 - **بات وسط کار متوقف شد**: پیام چت و لاگ (`logs/latest.log`، دنبال `BowBot`) دلیل را می‌گوید.
+- **خطای «Incompatible mods found» / «fabric-api is missing» در زمان اجرا**: یعنی Fabric API نصب نیست.
+  فایل `fabric-api-0.138.4+1.21.10.jar` را از [Modrinth](https://modrinth.com/mod/fabric-api/version/0.138.4+1.21.10)
+  بگیر و در `.minecraft/mods` کنار `bowbot-1.0.1.jar` بگذار. (نسخه‌های قدیمی‌تر 1.0.0 حداقل Loader ۰.۲۰.۱
+  می‌خواستند؛ از 1.0.1 به بعد Loader ۰.۱۷.۰ به بالا کافی است، پس Loader ۰.۱۹.۲ هم مشکلی ندارد.)
+- **خطای Loader خیلی قدیمی**: اگر Loader شما پایین‌تر از ۰.۱۷.۰ است، از [fabricmc.net/use](https://fabricmc.net/use/)
+  نسخه‌ی جدید Loader را نصب کن (Fabric API هم حداقل ۰.۱۷.۰ لازم دارد).
 
 ## ساختار پروژه
 
