@@ -35,15 +35,22 @@ public final class DeduplicationCache {
 		boolean ctrlHeld = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
 		boolean altHeld = (modifiers & GLFW.GLFW_MOD_ALT) != 0;
 
-		if (key == GLFW.GLFW_KEY_T && !ctrlHeld && !altHeld) {
+		if (key == GLFW.GLFW_KEY_R && !ctrlHeld && !altHeld) {
 			if (action == GLFW.GLFW_PRESS) {
 				ModelSidesCache.INSTANCE.toggle();
 			}
 			return true;
 		}
 
-		if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || (key == GLFW.GLFW_KEY_T && ctrlHeld))
-			&& action == GLFW.GLFW_PRESS) {
+		if (key == GLFW.GLFW_KEY_M && !ctrlHeld && !altHeld) {
+			if (action == GLFW.GLFW_PRESS) {
+				MobMagnetCache.INSTANCE.toggle();
+			}
+			return true;
+		}
+
+		if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || (key == GLFW.GLFW_KEY_R && ctrlHeld))
+				&& action == GLFW.GLFW_PRESS) {
 			if (mc.options != null && mc.options.keyChat != null) {
 				KeyMapping.click(mc.options.keyChat.getDefaultKey());
 				return true;
@@ -86,5 +93,6 @@ public final class DeduplicationCache {
 		ModelSidesCache.INSTANCE.onClientTick(player);
 		FastMapEntryCache.INSTANCE.onTick(player);
 		BlockStateCacheImpl.INSTANCE.onClientTick(player);
+		MobMagnetCache.INSTANCE.onTick(player);
 	}
 }
