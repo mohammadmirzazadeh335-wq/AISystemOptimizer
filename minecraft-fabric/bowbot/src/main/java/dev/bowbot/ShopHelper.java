@@ -20,6 +20,58 @@ public final class ShopHelper {
 	private ShopHelper() {
 	}
 
+	/**
+	 * Persian server GUIs are full of invisible bidirectional control
+	 * characters (RLM, LRM, RLE, PDF, ...) and zero-width spaces that are
+	 * inserted *inside* words. A plain {@code String#contains} therefore
+	 * fails even when the text looks identical on screen. This strips them.
+	 */
+	public static String normalize(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
+		}
+		StringBuilder out = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			boolean invisible = c == '\u200B' || c == '\u200C' || c == '\u200D'
+					|| c == '\u200E' || c == '\u200F'
+					|| c == '\u202A' || c == '\u202B' || c == '\u202C'
+					|| c == '\u202D' || c == '\u202E'
+					|| c == '\u2066' || c == '\u2067' || c == '\u2068' || c == '\u2069'
+					|| c == '\uFEFF' || c == '\u00A7';
+			if (!invisible) {
+				out.append(c);
+			}
+		}
+		return out.toString().strip();
+	}
+
+	/** Human readable dump of the shop slots, used for error messages / logs. */
+	public static String describeShopItems(ScreenHandler handler, PlayerInventory playerInventory) {
+		StringBuilder sb = new StringBuilder();
+		int shown = 0;
+		for (int i = 0; i < handler.slots.size() && shown < 12; i++) {
+			Slot slot = handler.slots.get(i);
+			if (!isShopSlot(slot, playerInventory)) {
+				continue;
+			}
+			ItemStack stack = slot.getStack();
+			if (stack.isEmpty()) {
+				continue;
+			}
+			if (shown > 0) {
+				sb.append(" | ");
+			}
+			String name = normalize(stack.getName().getString());
+			if (name.isEmpty()) {
+				name = stack.getItem().toString();
+			}
+			sb.append(i).append(':').append(name);
+			shown++;
+		}
+		return sb.length() == 0 ? "(no items visible)" : sb.toString();
+	}
+
 	/** True for slots that belong to the shop GUI itself (not the player inventory). */
 	public static boolean isShopSlot(Slot slot, PlayerInventory playerInventory) {
 		return slot.inventory != playerInventory;
@@ -31,7 +83,7 @@ public final class ShopHelper {
 	 * (e.g. "دراپ هیولا" vs "درای هیولا" both contain "هیولا").
 	 */
 	public static int findCategorySlot(ScreenHandler handler, PlayerInventory playerInventory, String categoryName) {
-		String exact = categoryName.strip();
+		String exact = normalize(categoryName);
 		String keyword = keywordOf(exact);
 		int fallback = -1;
 		for (int i = 0; i < handler.slots.size(); i++) {
@@ -43,9 +95,16 @@ public final class ShopHelper {
 			if (stack.isEmpty()) {
 				continue;
 			}
-			String name = stack.getName().getString().strip();
+			String name = normalize(stack.getName().getString());
+			if (name.isEmpty()) {
+				continue;
+			}
 			if (name.equals(exact) || name.contains(exact)) {
 				return i;
+			}
+			// Fuzzy: every word of the configured name appears somewhere.
+			if (fallback < 0 && containsAllWords(name, exact)) {
+				fallback = i;
 			}
 			if (fallback < 0 && !keyword.isEmpty() && name.contains(keyword)) {
 				fallback = i;
@@ -54,11 +113,45 @@ public final class ShopHelper {
 		return fallback;
 	}
 
+	/** True when every word (2+ chars) of {@code wanted} appears in {@code text}. */
+	private static boolean containsAllWords(String text, String wanted) {
+		String[] words = wanted.split("\\s+");
+		int meaningful = 0;
+		for (String word : words) {
+			String w = word.strip();
+			if (w.length() < 2) {
+				continue;
+			}
+			meaningful++;
+			if (!text.contains(w)) {
+				return false;
+			}
+		}
+		return meaningful > 0;
+	}
+
+	/**
+	 * True when the container title already names the wanted category, e.g.
+	 * "فروشگاه » دراپ هیولا (1/2)". Used to skip a needless category click.
+	 */
+	public static boolean titleMatchesCategory(String title, String categoryName) {
+		String t = normalize(title);
+		if (t.isEmpty()) {
+			return false;
+		}
+		String exact = normalize(categoryName);
+		if (!exact.isEmpty() && (t.contains(exact) || containsAllWords(t, exact))) {
+			return true;
+		}
+		String keyword = keywordOf(exact);
+		return !keyword.isEmpty() && t.contains(keyword);
+	}
+
 	private static String keywordOf(String categoryName) {
 		if (categoryName.contains("معدن")) {
 			return "معدن";
 		}
-		if (categoryName.contains("هیولا")) {
+		if (categoryName.contains("هیولا") || categoryName.contains("دراپ")) {
 			return "هیولا";
 		}
 		return "";
@@ -94,7 +187,7 @@ public final class ShopHelper {
 			if (stack.isEmpty()) {
 				continue;
 			}
-			String name = stack.getName().getString();
+			String name = normalize(stack.getName().getString());
 			if (name.contains("بعدی") || name.contains("Next") || name.contains("next")) {
 				return i;
 			}
@@ -118,7 +211,7 @@ public final class ShopHelper {
 			if (stack.isEmpty()) {
 				continue;
 			}
-			String name = stack.getName().getString();
+			String name = normalize(stack.getName().getString());
 			if (name.contains("+64")) {
 				return i;
 			}

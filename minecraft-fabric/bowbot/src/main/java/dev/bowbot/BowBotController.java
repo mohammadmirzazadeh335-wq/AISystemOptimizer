@@ -80,6 +80,10 @@ public class BowBotController {
 
 	private Item targetItem = Items.STICK;
 	private String targetCategory = "";
+	private int categoryAttempts = 0;
+	private int itemAttempts = 0;
+	private static final int MAX_CATEGORY_REOPEN = 4;
+	private static final int MAX_ITEM_RESTARTS = 2;
 	private int countBeforeBuy = 0;
 	private boolean triedQtyFallback = false;
 	private int pagesTried = 0;
@@ -120,6 +124,8 @@ public class BowBotController {
 		bowsCrafted = 0;
 		bowsSold = 0;
 		cycles = 0;
+		categoryAttempts = 0;
+		itemAttempts = 0;
 		buyPhase = BuyPhase.STICK;
 		targetItem = Items.STICK;
 		targetCategory = config.miningCategoryName;
@@ -177,11 +183,39 @@ public class BowBotController {
 				}
 				ScreenHandler handler = client.player.currentScreenHandler;
 				PlayerInventory inv = client.player.getInventory();
-				int slot = ShopHelper.findCategorySlot(handler, inv, targetCategory);
-				if (slot < 0) {
-					stop(client, "category '" + targetCategory + "' not found in /shop. Check category names in config/bowbot.json");
+				// Sometimes the server returns straight to the wanted category
+				// page (e.g. after a purchase). Clicking the category again
+				// would be wrong - just continue.
+				if (currentTitleMatchesCategory(client)) {
+					categoryAttempts = 0;
+					setState(State.WAIT_CATEGORY_PAGE);
+					waitTicks = config.guiWaitTicks;
 					break;
 				}
+				int slot = ShopHelper.findCategorySlot(handler, inv, targetCategory);
+				if (slot < 0) {
+					if (categoryAttempts < MAX_CATEGORY_REOPEN) {
+						// Most likely still on the previous category page:
+						// close it, re-open the shop and look again.
+						categoryAttempts++;
+						BowBotMod.LOGGER.warn("BowBot: category '{}' not visible, re-opening {} (attempt {}/{}). Visible: {}",
+								targetCategory, config.shopCommand, categoryAttempts, MAX_CATEGORY_REOPEN,
+								ShopHelper.describeShopItems(handler, inv));
+						if (client.currentScreen != null) {
+							client.player.closeHandledScreen();
+						}
+						sendCommand(client, config.shopCommand);
+						waitTicks = Math.max(config.guiWaitTicks, 10);
+						break;
+					}
+					String visible = ShopHelper.describeShopItems(handler, inv);
+					BowBotMod.LOGGER.error("BowBot: category '{}' not found. Visible items: {}", targetCategory, visible);
+					stop(client, "category '" + targetCategory + "' not found in /shop. Visible: "
+							+ (visible.length() > 180 ? visible.substring(0, 180) + "..." : visible)
+							+ " -- put the exact name in config/bowbot.json");
+					break;
+				}
+				categoryAttempts = 0;
 				click(client, slot, 0, SlotActionType.PICKUP);
 				setState(State.WAIT_CATEGORY_PAGE);
 				waitTicks = config.guiWaitTicks;
@@ -195,6 +229,7 @@ public class BowBotController {
 				}
 				int slot = ShopHelper.findItemSlot(handler, inv, targetItem);
 				if (slot >= 0) {
+					itemAttempts = 0;
 					countBeforeBuy = ShopHelper.countInInventory(inv, targetItem);
 					triedQtyFallback = false;
 					pagesTried = 0;
@@ -207,8 +242,25 @@ public class BowBotController {
 					pagesTried++;
 					click(client, next, 0, SlotActionType.PICKUP);
 					waitTicks = config.guiWaitTicks;
+				} else if (itemAttempts < MAX_ITEM_RESTARTS) {
+					// Start the shop navigation over once before giving up.
+					itemAttempts++;
+					pagesTried = 0;
+					BowBotMod.LOGGER.warn("BowBot: {} not found in '{}' ({} page(s)), restarting shop navigation ({}/{}). Visible: {}",
+							targetItem, targetCategory, pagesTried + 1, itemAttempts, MAX_ITEM_RESTARTS,
+							ShopHelper.describeShopItems(handler, inv));
+					if (client.currentScreen != null) {
+						client.player.closeHandledScreen();
+					}
+					categoryAttempts = 0;
+					setState(State.SEND_SHOP);
+					waitTicks = Math.max(config.guiWaitTicks, 10);
 				} else {
-					stop(client, "item " + targetItem + " not found in category '" + targetCategory + "' (checked " + (pagesTried + 1) + " page(s))");
+					String visible = ShopHelper.describeShopItems(handler, inv);
+					BowBotMod.LOGGER.error("BowBot: {} not found in '{}'. Visible: {}", targetItem, targetCategory, visible);
+					stop(client, "item " + targetItem + " not found in category '" + targetCategory
+							+ "' (checked " + (pagesTried + 1) + " page(s)). Visible: "
+							+ (visible.length() > 180 ? visible.substring(0, 180) + "..." : visible));
 				}
 			}
 			case BUY_ITEM -> {
@@ -285,6 +337,8 @@ public class BowBotController {
 					buyPhase = BuyPhase.STRING;
 					targetItem = Items.STRING;
 					targetCategory = config.monsterCategoryName;
+					categoryAttempts = 0;
+					itemAttempts = 0;
 					setState(State.SEND_SHOP);
 				} else {
 					// Both materials bought, go craft.
@@ -507,6 +561,15 @@ public class BowBotController {
 			}
 			return;
 		}
+	}
+
+	/** True when the open container's title already names the needed category. */
+	private boolean currentTitleMatchesCategory(MinecraftClient client) {
+		if (client.currentScreen == null) {
+			return false;
+		}
+		Text title = client.currentScreen.getTitle();
+		return ShopHelper.titleMatchesCategory(title.getString(), targetCategory);
 	}
 
 	/** Tries to open the crafting table the player is standing in front of. */

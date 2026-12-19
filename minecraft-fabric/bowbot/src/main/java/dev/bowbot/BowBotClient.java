@@ -46,6 +46,23 @@ public class BowBotClient implements ClientModInitializer {
 								controller.stop(MinecraftClient.getInstance(), "stopped by command");
 								return 1;
 							}))
+							.then(ClientCommandManager.literal("dump").executes(context -> {
+								MinecraftClient client = MinecraftClient.getInstance();
+								if (client.player == null || client.currentScreen == null) {
+									if (client.player != null) {
+										client.player.sendMessage(Text.of("[BowBot] No container open. Open the shop first."), false);
+									}
+									return 1;
+								}
+								String items = ShopHelper.describeShopItems(client.player.currentScreenHandler,
+										client.player.getInventory());
+								BowBotMod.LOGGER.info("BowBot DUMP title='{}' items={}",
+										client.currentScreen.getTitle().getString(), items);
+								if (client.player != null) {
+									client.player.sendMessage(Text.of("[BowBot] " + items), false);
+								}
+								return 1;
+							}))
 							.then(ClientCommandManager.literal("status").executes(context -> {
 								MinecraftClient client = MinecraftClient.getInstance();
 								String status = controller.isRunning()
