@@ -2,7 +2,6 @@ package malte0811.ferritecore.impl;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -63,18 +62,15 @@ public final class MobMagnetCache {
         AABB box = new AABB(px - RADIUS, py - RADIUS, pz - RADIUS,
                             px + RADIUS, py + RADIUS, pz + RADIUS);
 
-        List<Entity> entities = player.level().getEntitiesOfClass(LivingEntity.class, box);
+        List<LivingEntity> entities = player.level().getEntitiesOfClass(LivingEntity.class, box);
         if (entities == null || entities.isEmpty()) {
             return;
         }
 
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
-        for (Entity entity : entities) {
+        for (LivingEntity entity : entities) {
             if (entity == player) {
-                continue;
-            }
-            if (!(entity instanceof LivingEntity)) {
                 continue;
             }
 
