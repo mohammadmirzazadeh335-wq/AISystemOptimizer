@@ -121,6 +121,25 @@ Stick | .   | String
 | `tickDelay` | تیک بین کلیک‌ها. `1` = حداکثر سرعت. |
 | `autoLoop` | اگر `true` باشد بعد از هر چرخه دوباره از اول شروع می‌کند. |
 
+## تست خودکار داخلی
+
+منطق تطبیق نام‌های فارسی در کلاس `PersianText` جدا شده و یک تست واقعی دارد
+(`selftest/java/dev/bowbot/PersianTextTest.java`). این تست روی هر بیلد در GitHub Actions
+با JVM اجرا می‌شود و موارد زیر را چک می‌کند:
+
+- `دراپ هيولا` (ی عربی) باید با `دراپ هیولا` (ی فارسی) برابر شود
+- نیم‌فاصله (ZWNJ)، کاراکترهای جهت‌دار (RLM)، `§` رنگ، کشیدگی (ـ) و فاصله‌های اضافی
+- غلط املایی سرور (`درای هیولا`)
+- ارقام فارسی/عربی (`۶۴` و `٤٦` → `64`)
+- و اینکه دسته‌ی «معدن و مواد» با کلیدواژه‌های «هیولا» مچ نشود
+
+اجرای دستی:
+```bash
+cd minecraft-fabric/bowbot
+javac -encoding UTF-8 -d /tmp/t src/main/java/dev/bowbot/PersianText.java selftest/java/dev/bowbot/PersianTextTest.java
+java -cp /tmp/t dev.bowbot.PersianTextTest
+```
+
 ## عیب‌یابی
 
 - **«category not found»**: اسم دسته در `/shop` با کانفیگ نمی‌خواند. اسم دقیق روی تول‌تیپ را در `miningCategoryName` / `monsterCategoryName` بنویس.
