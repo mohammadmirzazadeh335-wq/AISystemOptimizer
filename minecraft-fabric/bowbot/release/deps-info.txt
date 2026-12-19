@@ -1,0 +1,52 @@
+=== BowBot fabric.mod.json ===
+{
+	"schemaVersion": 1,
+	"id": "bowbot",
+	"version": "1.0.1",
+	"name": "BowBot",
+	"description": "Client-side bot: buys sticks and strings from /shop, crafts bows in a crafting table and sells them with /sellitem. Type /bowbot to start.",
+	"authors": [
+		"BowBot"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.bowbot.BowBotClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~1.21.10",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
+
+=== fabric-api metadata ===
+jar: /home/runner/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api-base/1.0.0+14b92d896f/f3cb0f404bbe17ee22a24e5556778815c7716f00/fabric-api-base-1.0.0+14b92d896f.jar
+{
+  "schemaVersion": 1,
+  "id": "fabric-api-base",
+  "name": "Fabric API Base",
+  "version": "1.0.0+14b92d896f",
+  "environment": "*",
+  "license": "Apache-2.0",
+  "icon": "assets/fabric-api-base/icon.png",
+  "contact": {
+    "homepage": "https://fabricmc.net",
+    "irc": "irc://irc.esper.net:6667/fabric",
+    "issues": "https://github.com/FabricMC/fabric/issues",
+    "sources": "https://github.com/FabricMC/fabric"
+  },
+  "authors": [
+    "FabricMC"
+  ],
+  "depends": {
+    "fabricloader": ">=0.17.0"
+  },
+  "description": "Contains the essentials for Fabric API modules.",
+  "custom": {
+    "fabric-api:module-lifecycle": "stable"
+  }
+}
