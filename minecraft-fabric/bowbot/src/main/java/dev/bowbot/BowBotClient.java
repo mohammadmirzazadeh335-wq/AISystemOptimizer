@@ -10,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -32,7 +33,7 @@ public class BowBotClient implements ClientModInitializer {
 				"key.bowbot.toggle",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_B,
-				"key.categories.bowbot"));
+				KeyBinding.Category.create(Identifier.of("bowbot", "bowbot"))));
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			dispatcher.register(

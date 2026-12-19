@@ -1,4 +1,5 @@
 {
-	"key.categories.bowbot": "BowBot",
-	"key.bowbot.toggle": "Start / Stop BowBot"
+  "key.bowbot.toggle": "Toggle BowBot",
+  "key.categories.bowbot": "BowBot",
+  "key.categories.bowbot.bowbot": "BowBot"
 }

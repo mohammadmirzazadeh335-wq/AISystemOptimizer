@@ -487,7 +487,7 @@ public class BowBotController {
 	/** Moves one bow into the selected hotbar slot (the hand). */
 	private void moveBowToHand(MinecraftClient client) {
 		PlayerInventory inv = client.player.getInventory();
-		int selected = inv.selectedSlot;
+		int selected = inv.getSelectedSlot();
 		if (inv.getStack(selected).getItem() == Items.BOW) {
 			return;
 		}
@@ -497,12 +497,12 @@ public class BowBotController {
 			}
 			if (i < 9) {
 				// Already in the hotbar: just select it.
-				inv.selectedSlot = i;
+				inv.setSelectedSlot(i);
 			} else {
 				// Swap with the selected hotbar slot. In the player screen
 				// handler, main-inventory slots keep their index (9..35).
 				ScreenHandler handler = client.player.currentScreenHandler;
-				client.interactionManager.clickSlot(handler.syncId, i, selected, SlotActionType.SWAP);
+				client.interactionManager.clickSlot(handler.syncId, i, selected, SlotActionType.SWAP, client.player);
 				waitTicks = config.tickDelay;
 			}
 			return;
