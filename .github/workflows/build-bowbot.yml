@@ -48,15 +48,26 @@ jobs:
           grep -E "BUILD SUCCESSFUL|warning:" build.log | head -n 40 || true
           ls -l build/libs
 
+
+      - name: Show dependency metadata
+        run: |
+          echo "=== BowBot fabric.mod.json ==="
+          unzip -p build/libs/bowbot-1.0.1.jar fabric.mod.json
+          echo
+          echo "=== fabric-api fabric.mod.json depends ==="
+          API_JAR=$(find ~/.gradle/caches -name "fabric-api-*" -name "*.jar" | grep -v sources | head -1)
+          echo "jar: $API_JAR"
+          unzip -p "$API_JAR" fabric.mod.json | head -80
+
       - name: Publish compiled JAR back to the branch
         run: |
           mkdir -p release
           rm -f release/*.jar
-          cp build/libs/bowbot-1.0.0.jar release/bowbot-1.0.0.jar
+          cp build/libs/bowbot-1.0.1.jar release/bowbot-1.0.1.jar
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f release/bowbot-1.0.0.jar
-          git diff --cached --quiet || (git commit -m "Publish compiled bowbot-1.0.0.jar [skip ci]" && git push origin HEAD:${{ github.ref_name }})
+          git add -f release/bowbot-1.0.1.jar
+          git diff --cached --quiet || (git commit -m "Publish compiled bowbot-1.0.1.jar [skip ci]" && git push origin HEAD:${{ github.ref_name }})
 
       - name: Upload BowBot JAR
         uses: actions/upload-artifact@v4
