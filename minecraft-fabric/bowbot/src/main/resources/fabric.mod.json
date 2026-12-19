@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "bowbot",
+	"version": "${version}",
+	"name": "BowBot",
+	"description": "Client-side bot: buys sticks and strings from /shop, crafts bows in a crafting table and sells them with /sellitem. Type /bowbot to start.",
+	"authors": [
+		"BowBot"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.bowbot.BowBotClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.10",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
