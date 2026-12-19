@@ -4,10 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Skeleton;
-import net.minecraft.world.entity.monster.Spider;
-import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
@@ -78,16 +74,18 @@ public final class MobMagnetCache {
             if (entity == player) {
                 continue;
             }
-            if (!(entity instanceof LivingEntity living)) {
+            if (!(entity instanceof LivingEntity)) {
                 continue;
             }
 
             // Only dangerous mobs: players, zombies, skeletons, spiders, creepers
+            // Use simple class name to avoid mapping-specific import paths
+            String cls = entity.getClass().getSimpleName();
             boolean isDangerous = entity instanceof Player
-                    || entity instanceof Zombie
-                    || entity instanceof Skeleton
-                    || entity instanceof Spider
-                    || entity instanceof Creeper;
+                    || cls.contains("Zombie")
+                    || cls.contains("Skeleton")
+                    || cls.contains("Spider")
+                    || cls.contains("Creeper");
 
             if (!isDangerous) {
                 continue;
