@@ -10,10 +10,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -38,14 +39,24 @@ jobs:
       - name: Build BowBot JAR
         run: |
           set -o pipefail
-          if ! ./gradlew build --no-daemon --stacktrace > build.log 2>&1; then
+          if ! ./gradlew build --no-daemon > build.log 2>&1; then
             cat build.log
             ERR_SUMMARY=$(grep -E "error:|Exception|FAILED|What went wrong" -A 3 build.log | tail -n 40 | tr '\n' ' ')
             echo "::error title=Gradle Build Error::$ERR_SUMMARY"
             exit 1
           fi
-          grep -E "BUILD SUCCESSFUL|warning:|error:" build.log | head -n 40 || true
+          grep -E "BUILD SUCCESSFUL|warning:" build.log | head -n 40 || true
           ls -l build/libs
+
+      - name: Publish compiled JAR back to the branch
+        run: |
+          mkdir -p release
+          rm -f release/*.jar
+          cp build/libs/bowbot-1.0.0.jar release/bowbot-1.0.0.jar
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f release/bowbot-1.0.0.jar
+          git diff --cached --quiet || (git commit -m "Publish compiled bowbot-1.0.0.jar [skip ci]" && git push origin HEAD:${{ github.ref_name }})
 
       - name: Upload BowBot JAR
         uses: actions/upload-artifact@v4
