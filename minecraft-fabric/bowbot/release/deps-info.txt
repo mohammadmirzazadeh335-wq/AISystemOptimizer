@@ -2,7 +2,7 @@
 {
 	"schemaVersion": 1,
 	"id": "bowbot",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"name": "BowBot",
 	"description": "Client-side bot: buys sticks and strings from /shop, crafts bows in a crafting table and sells them with /sellitem. Type /bowbot to start.",
 	"authors": [
