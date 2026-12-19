@@ -41,7 +41,7 @@ jobs:
           mkdir -p /tmp/bowbot-test
           javac -encoding UTF-8 -d /tmp/bowbot-test \
             src/main/java/dev/bowbot/PersianText.java \
-            src/test/java/dev/bowbot/PersianTextTest.java
+            selftest/java/dev/bowbot/PersianTextTest.java
           java -Dfile.encoding=UTF-8 -cp /tmp/bowbot-test dev.bowbot.PersianTextTest
 
       - name: Build BowBot JAR
