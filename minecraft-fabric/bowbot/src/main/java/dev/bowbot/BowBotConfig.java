@@ -39,6 +39,27 @@ public class BowBotConfig {
 	/** Display name of the monster-drops category in the shop GUI. */
 	public String monsterCategoryName = "دراپ هیولا";
 
+	/**
+	 * Optional hard override: raw slot index of the category button inside the
+	 * shop GUI. -1 = find it by name (recommended). Use it only if the server
+	 * uses a spelling the bot cannot match; the slot numbers are shown by the
+	 * {@code /bowbot dump} command and in the "Visible: ..." error message.
+	 */
+	public int miningCategorySlot = -1;
+
+	/** Slot override for the monster-drops category, see {@link #miningCategorySlot}. */
+	public int monsterCategorySlot = -1;
+
+	/**
+	 * Optional item-type fallback, e.g. {@code block.minecraft.purple_glazed_terracotta}.
+	 * The value is the {@code {}} part printed by {@code /bowbot dump}.
+	 * Empty = disabled.
+	 */
+	public String monsterCategoryItem = "";
+
+	/** Item-type fallback for the mining category, see {@link #monsterCategoryItem}. */
+	public String miningCategoryItem = "";
+
 	/** Ticks to wait between two inventory clicks. 1 = maximum speed, 2 = default. */
 	public int tickDelay = 2;
 
@@ -103,6 +124,14 @@ public class BowBotConfig {
 		if (monsterCategoryName == null || monsterCategoryName.isBlank()) {
 			monsterCategoryName = "دراپ هیولا";
 		}
+		if (monsterCategoryItem == null) {
+			monsterCategoryItem = "";
+		}
+		if (miningCategoryItem == null) {
+			miningCategoryItem = "";
+		}
+		monsterCategoryItem = monsterCategoryItem.strip();
+		miningCategoryItem = miningCategoryItem.strip();
 		tickDelay = Math.max(1, Math.min(20, tickDelay));
 		guiWaitTicks = Math.max(1, Math.min(100, guiWaitTicks));
 	}

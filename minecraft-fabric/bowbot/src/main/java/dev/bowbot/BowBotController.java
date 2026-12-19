@@ -176,6 +176,12 @@ public class BowBotController {
 				waitTicks = config.guiWaitTicks;
 			}
 			case CLICK_CATEGORY -> {
+				if (client.currentScreen != null && !shopGuiOpen(client)) {
+					// Player inventory or chat opened by mistake - close it.
+					client.player.closeHandledScreen();
+					waitTicks = 5;
+					break;
+				}
 				if (!shopGuiOpen(client)) {
 					// GUI not open yet, wait a bit more.
 					waitTicks = 5;
@@ -192,7 +198,10 @@ public class BowBotController {
 					waitTicks = config.guiWaitTicks;
 					break;
 				}
-				int slot = ShopHelper.findCategorySlot(handler, inv, targetCategory);
+				boolean buyingStick = buyPhase == BuyPhase.STICK;
+				int forcedSlot = buyingStick ? config.miningCategorySlot : config.monsterCategorySlot;
+				String forcedItem = buyingStick ? config.miningCategoryItem : config.monsterCategoryItem;
+				int slot = ShopHelper.findCategorySlot(handler, inv, targetCategory, forcedSlot, forcedItem);
 				if (slot < 0) {
 					if (categoryAttempts < MAX_CATEGORY_REOPEN) {
 						// Most likely still on the previous category page:
@@ -283,6 +292,12 @@ public class BowBotController {
 				if (after > countBeforeBuy) {
 					BowBotMod.LOGGER.info("Bought {} x {}", after - countBeforeBuy, targetItem);
 					advanceAfterBuy();
+				} else if (qtyGuiOpen(client)) {
+					// This server opens the "خرید 1 عدد" GUI on shift-click
+					// instead of buying a stack directly.
+					triedQtyFallback = true;
+					setState(State.QTY_WAIT);
+					waitTicks = config.guiWaitTicks;
 				} else if (!triedQtyFallback) {
 					// Shift-click did not work on this server: use the quantity GUI instead.
 					triedQtyFallback = true;
@@ -618,15 +633,20 @@ public class BowBotController {
 	}
 
 	private boolean shopGuiOpen(MinecraftClient client) {
-		return client.currentScreen != null && client.player.currentScreenHandler != null;
+		if (client.currentScreen == null || client.player == null) {
+			return false;
+		}
+		// A container (shop / category / quantity GUI) is open - not the
+		// player's own inventory and not chat.
+		return client.player.currentScreenHandler != client.player.playerScreenHandler;
 	}
 
 	private boolean qtyGuiOpen(MinecraftClient client) {
 		if (client.currentScreen == null) {
 			return false;
 		}
-		String title = client.currentScreen.getTitle().getString();
-		return title.contains("خرید");
+		String title = ShopHelper.normalize(client.currentScreen.getTitle().getString());
+		return title.contains("خرید") || title.contains("buy") || title.contains("Buy");
 	}
 
 	private void click(MinecraftClient client, int slot, int button, SlotActionType action) {
