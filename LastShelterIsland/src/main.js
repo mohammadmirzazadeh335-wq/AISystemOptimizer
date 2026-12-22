@@ -1,0 +1,606 @@
+// ============================================================
+//  LAST SHELTER: ISLAND — main bootstrap & game loop
+// ============================================================
+import * as THREE from 'three';
+import { CONFIG, ZONES } from './config.js';
+import { ITEMS } from './items.js';
+import { Inventory } from './items.js';
+import { QuestSystem } from './quests.js';
+import { Weather } from './weather.js';
+import { Visibility } from './visibility.js';
+import { World, terrainHeight } from './world.js';
+import { Player } from './player.js';
+import { ZombieManager, Zombie } from './zombies.js';
+import { CompanionManager } from './companions.js';
+import { Shelter } from './shelter.js';
+import { Van } from './vehicle.js';
+import { Combat } from './combat.js';
+import { Input } from './input.js';
+import { UI } from './ui.js';
+import { audio } from './audio.js';
+import { clamp, dist2, lerp, smoothstep } from './util.js';
+
+function exitPointerLock() { try { if (typeof document !== 'undefined' && document.exitPointerLock) document.exitPointerLock(); } catch (e) {} }
+
+export class Game {
+  constructor(container, uiRoot, overrides = {}) {
+    this.container = container;
+    this.ui = uiRoot;
+    this._rendererOverride = overrides.renderer;
+    this.input = new Input();
+    this.audio = audio;
+    this.audio.init();
+    this.audio.ambient(0.05);
+
+    // renderer
+    this.renderer = this._rendererOverride || new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.container.appendChild(this.renderer.domElement);
+
+    // scene & camera
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x9aaab2);
+    this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 500);
+    this.camera.position.set(0, 40, 60);
+    this.camera.lookAt(0, 0, 0);
+
+    // systems
+    this.world = new World(this.scene, this.renderer);
+    this.visibility = new Visibility(this);
+    this.inventory = new Inventory(CONFIG.inventory.size);
+    this.quests = new QuestSystem(this);
+    this.shelter = new Shelter(this);
+    // player at shelter
+    this.player = new Player(this.scene, this);
+    this.player.pos.set(0, terrainHeight(0, 0) + 1.55, 0);
+    this.companions = new CompanionManager(this.scene, this);
+    this.zombies = new ZombieManager(this.scene, this, ZombieManager.generateSpawns(ZONES));
+    // van in garage
+    this.van = new Van(this.scene, -13, -7);
+    this.combat = new Combat(this);
+    this.weather = new Weather(this);
+
+    // UI
+    this.ui = new UI(this, document.getElementById('ui-root'));
+
+    // intro cinematic state
+    this.intro = true;
+    this.introT = 0;
+    this.introPhase = 'camera'; // camera -> dialogue -> menu
+    this.introDialogue = [
+      { text: 'Raven Island. The last place that feels like home.', duration: 2.6 },
+      { text: 'Something got into the water.', duration: 2.2 },
+      { text: 'Dane and Mara are with us. Survival depends on us.', duration: 3.0 },
+      { text: 'We have to fix this place. Together.', duration: 2.8 },
+    ];
+    this.introDialogueIdx = 0;
+    this.introDialogueT = 0;
+
+    // game state
+    this.state = 'menu'; // menu | playing | paused | ended
+    this.paused = false;
+    this.died = false;
+    this.won = false;
+    this.time = 0;
+    this.pendingLoot = null;
+    this.saveSlot = 0;
+    this.toastQueue = [];
+    this.audio.init();
+
+    this._initUI();
+    this._resizeHandler();
+    window.addEventListener('resize', this._resizeHandler);
+    this._startLoop();
+    this._introStart();
+  }
+
+  // ---------- boot ----------
+  _resizeHandler = () => {
+    if (!this.renderer) return;
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.ui?.resizeMinimap?.();
+  };
+
+  _introStart() {
+    this.intro = true;
+    this.introPhase = 'camera';
+    this.introT = 0;
+    this.introDialogueIdx = 0;
+    this.introDialogueT = 0;
+    this.state = 'intro';
+    // camera flies from high above to player
+    this.camera.position.set(0, 55, 90);
+    this.camera.lookAt(0, 0, 0);
+    this.ui?.showIntroOverlay?.('LAST SHELTER: ISLAND');
+    this.audio.ambient(0.05);
+  }
+
+  _startLoop() {
+    this._lastT = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - this._lastT) / 1000);
+      this._lastT = now;
+      this.update(dt);
+      this.render();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  _initUI() {
+    // pointer lock request on canvas click
+    const canvas = this.renderer.domElement;
+    window.addEventListener('click', () => { this.audio.resume?.(); });
+    canvas.addEventListener('click', () => {
+      if (this.state === 'playing' && !this.paused && !this.van.driving && !this.ui.currentPanel) {
+        canvas.requestPointerLock?.();
+      }
+    });
+    // mouse-look handled in update
+  }
+
+  plantGarden() {
+    // consume 2 seeds
+    if (this.shelter.garden) return { ok: false, reason: 'Already planted' };
+    if (this.inventory.count('seed') < 2) return { ok: false, reason: 'Need 2 seeds' };
+    this.inventory.remove('seed', 2);
+    this.shelter.plantGarden();
+    this.quests.track('garden', 'garden', 1);
+    return { ok: true };
+  }
+
+  setQuality(q) {
+    const ratio = q === 'low' ? 0.75 : q === 'high' ? Math.min(window.devicePixelRatio, 2) : 1.25;
+    this.renderer.setPixelRatio(ratio);
+    this.camera.updateProjectionMatrix();
+  }
+
+  friend() { /* helper */ }
+
+  // ---------- core update ----------
+  update(dt) {
+    this.time += dt;
+    // input-based movement
+    if (this.state === 'playing' && !this.paused) {
+      this.input.sprint = this.input.key('ShiftLeft') || this.input.key('ShiftRight');
+      this.input.move = { x: this.input.horizontalInput(), z: this.input.verticalInput() };
+      this.input.vertical = this.input.verticalInput();
+      this.input.horizontal = this.input.horizontalInput();
+      this.input.jump = this.input.key('Space') && !this.input._spaceHeld;
+      this.input._spaceHeld = this.input.key('Space');
+      this.input.interact = this.input.interact; // edge trigger already set
+
+      // mouse look
+      if (document.pointerLockElement && !this.van.driving) {
+        const sens = this.sensitivity ?? 0.9;
+        this.player.yaw -= this.input.mouse.dx * 0.0022 * sens;
+        this.player.pitch = clamp(this.player.pitch - this.input.mouse.dy * 0.0016 * sens, -0.9, 0.95);
+      }
+
+      // handle interactions
+      if (this.input.toggleInventory) this.ui.togglePanel('inventory');
+      if (this.input.toggleCrafting) this.ui.togglePanel('crafting');
+      if (this.input.toggleMap) this.ui.togglePanel('map');
+      if (this.input.toggleQuests) this.ui.togglePanel('quests');
+      if (this.input.toggleShelter) this.ui.togglePanel('shelter');
+      if (this.input.toggleVehicle) this.ui.togglePanel('vehicle');
+      if (this.input.togglePause) {
+        if (this.ui && this.ui.currentPanel) this.ui.closePanel(this.ui.currentPanel);
+        else this.togglePause();
+      }
+      if (this.input.toggleFlashlight) this.toggleFlashlight();
+      if (this.input.interact) this._interact();
+      if (this.input.toggleDrive) this.toggleDrive();
+      if (!this.van.driving) {
+        if (this.input.attack) this.combat.attack();
+        if (this.mouseTriggerAttack()) this.combat.attack();
+      }
+
+      // world updates
+      if (this.van.driving) {
+        this.player.mesh.visible = false;
+        for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = false; }
+        this.van.update(dt, this);
+        this.camera.position.set(this.van.x, terrainHeight(this.van.x, this.van.z) + 5, this.van.z + 9);
+        this.camera.lookAt(this.van.x, terrainHeight(this.van.x, this.van.z) + 1.5, this.van.z);
+      } else {
+        this.player.mesh.visible = true;
+        for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = true; }
+        this.player.update(dt, this.input, this.world, this);
+        this.player.updateCamera(dt, this.camera, this.world);
+        this.companions.update(dt);
+      }
+      this.zombies.update(dt);
+      this.combat.update(dt, this);
+      this.weather.apply(dt, this.van.driving ? this.van : this.player);
+
+      // flashlight follows camera
+      this._updateFlashlight();
+
+      // quest auto-sync
+      this.quests.syncFromGame();
+      // airport arrival -> complete airport quest + win
+      if (this.van.driving) {
+        const ap = ZONES.find(z => z.id === 'airport');
+        if (ap && dist2(this.van.x, this.van.z, ap.cx, ap.cz) < ap.r * 0.6) {
+          this.quests.setProgress('airport', 'reach', 1);
+          if (this.quests.isComplete('airport')) {
+            this.winGame();
+          }
+        }
+      }
+
+      // autosave every 20s
+      this._saveT = (this._saveT || 0) + dt;
+      if (this._saveT > 20) { this._saveT = 0; this.save('slot0'); }
+    } else if (this.state === 'intro') {
+      this._introUpdate(dt);
+    }
+
+    // HUD refresh
+    this.ui?.updateHUD?.(this);
+
+    // clear edge triggers
+    this.input.endFrame();
+  }
+
+  mouseTriggerAttack() {
+    // left mouse held triggers attack (edge)
+    if (this.input.mouse.down) {
+      this.input.mouse.down = false; // consume
+      return true;
+    }
+    return false;
+  }
+
+  _introUpdate(dt) {
+    this.introT += dt;
+    if (this.introPhase === 'camera') {
+      // fly camera down to player
+      const t = clamp(this.introT / 6.0, 0, 1);
+      const eased = smoothstep(0, 1, t);
+      const target = new THREE.Vector3(
+        lerp(0, this.player.pos.x, eased),
+        lerp(55, this.player.pos.y - 4, eased),
+        lerp(90, this.player.pos.z + 14, eased)
+      );
+      this.camera.position.copy(target);
+      this.camera.lookAt(this.player.pos.x, this.player.pos.y - 1, this.player.pos.z);
+      if (t >= 1) {
+        this.introPhase = 'dialogue';
+        this.introT = 0;
+        this.ui?.showIntroDialogue?.(0, this.introDialogue[0].text);
+      }
+    } else if (this.introPhase === 'dialogue') {
+      this.introDialogueT += dt;
+      const idx = this.introDialogueIdx;
+      if (this.introDialogueT > this.introDialogue[idx].duration) {
+        if (idx < this.introDialogue.length - 1) {
+          this.introDialogueIdx++;
+          this.introDialogueT = 0;
+          this.ui?.showIntroDialogue?.(this.introDialogueIdx, this.introDialogue[this.introDialogueIdx].text);
+        } else {
+          this.introPhase = 'done';
+          this.ui?.hideIntro?.();
+          this._showMainMenu();
+        }
+      }
+      // allow skip with any key
+      if (this.input.attack || this.input.interact || this.input.togglePause) {
+        this.ui?.hideIntro?.();
+        this._showMainMenu();
+      }
+      this.input.endFrame();
+    }
+  }
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // ---------- input helpers ----------
+  isNight() { return this.weather.isNight(); }
+
+  _interact() {
+    const p = this.player.pos;
+    // find nearest interactable within range
+    let best = null, bestD = Infinity;
+    for (const it of this.world.interactables) {
+      if (it._consumed) continue;
+      const d = dist2(p.x, p.z, it.x, it.z);
+      if (d < 2.6 && d < bestD) { bestD = d; best = it; }
+    }
+    if (best) {
+      this._doInteract(best);
+      return;
+    }
+    // bed / garage / workshop interact points (treated as interactables by default)
+    // van garage interact
+    const dv = dist2(p.x, p.z, this.van.x, this.van.z);
+    if (dv < 4.5 && !this.van.driving) {
+      this._openVehiclePanel();
+      return;
+    }
+    // workshop: open shelter panel
+    const dw = dist2(p.x, p.z, 11, 2);
+    if (dw < 5) { this.ui?.togglePanel('shelter'); return; }
+    // bed: rest
+    const db = dist2(p.x, p.z, 2, 5);
+    if (db < 3) {
+      this._restAtBed();
+      return;
+    }
+  }
+
+  _doInteract(it) {
+    if (it.type === 'loot') {
+      it._consumed = true;
+      it.mesh.visible = false;
+      // add items
+      for (const slot of it.data.items) {
+        this.inventory.add(slot.item, slot.n);
+      }
+      this.audio.play('pickup');
+      this.showToast(`Picked up loot from ${it.name}`, 'success');
+      // quest hook: shelter loot / pharmacy / notes
+      if (it.id === 'loot_shelter') this.quests.track('intro', 'loot_shelter', 1);
+      if (it.id === 'loot_pharmacy') this.quests.track('pharmacy', 'medicine', 1);
+      if (it.id === 'loot_notes') { this.quests.track('doctor', 'notes', 1); this.showToast('Research notes: the sickness is from a lost biolab.', 'info'); }
+      this.quests.syncFromGame();
+    } else if (it.type === 'chest') {
+      it._consumed = true;
+      it.mesh.visible = false;
+      for (const slot of it.data.items) this.inventory.add(slot.item, slot.n);
+      this.audio.play('pickup');
+      this.showToast(`Picked up ${it.name}`, 'success');
+      if (it.id === 'loot_notes') this.quests.track('doctor', 'notes', 1);
+    }
+  }
+
+  _restAtBed() {
+    // rest at the shelter bed: recover hunger/thirst, companions rest
+    this.player.hunger = Math.min(CONFIG.player.maxHunger, this.player.hunger + 18);
+    this.player.thirst = Math.min(CONFIG.player.maxThirst, this.player.thirst + 25);
+    this.player.health = Math.min(CONFIG.player.maxHealth, this.player.health + 6);
+    this.companions.rest();
+    this.showToast('Resting at the bed...', 'info');
+    this.audio.play('refill');
+  }
+
+  shelterBedPos() { return { x: 2, z: 5 }; }
+
+  _openVehiclePanel() {
+    this.ui?.togglePanel('vehicle');
+  }
+
+  showToast(text, kind = 'info') {
+    this.toastQueue.push({ text, kind, t: 2.6 });
+    this.ui?.showToast?.(text, kind);
+  }
+
+  showHitMarker() { this.ui?.showHitMarker?.(); }
+
+  setWeapon(name) { this.combat.setWeaponByItem(name); }
+
+  toggleFlashlight() {
+    this.player.flashlightOn = !this.player.flashlightOn;
+    if (this.player.flashlightOn && !this.player._flashlight) {
+      const light = new THREE.SpotLight(0xffe6a0, 2.2, 26, 0.55, 0.6, 1.4);
+      light.castShadow = false;
+      const target = new THREE.Object3D();
+      this.scene.add(target);
+      light.target = target;
+      this.player._flashlight = light;
+      this.player._flashlightTarget = target;
+      this.scene.add(light); // attach at scene root; positions updated per-frame
+      this.showToast('Flashlight on', 'info');
+    } else if (!this.player.flashlightOn && this.player._flashlight) {
+      try { this.scene.remove(this.player._flashlight); } catch (e) {}
+      try { this.scene.remove(this.player._flashlightTarget); } catch (e) {}
+      this.player._flashlight = null;
+      this.player._flashlightTarget = null;
+      this.showToast('Flashlight off', 'info');
+    }
+  }
+
+  _updateFlashlight() {
+    const light = this.player._flashlight;
+    const target = this.player._flashlightTarget;
+    if (!light || !target) return;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    light.position.copy(this.camera.position);
+    target.position.copy(this.camera.position).addScaledVector(dir, 12);
+  }
+
+  toggleDrive() {
+    this.van.toggleDrive(this);
+    if (this.van.driving) {
+      this.ui?.showDriveHUD?.(true);
+      exitPointerLock();
+    } else {
+      this.ui?.showDriveHUD?.(false);
+    }
+  }
+
+  // ---------- save / load ----------
+  save(slot = 'slot0') {
+    try {
+      const data = {
+        version: 1,
+        time: this.time,
+        player: this.player.serialize(),
+        inventory: this.inventory.serialize(),
+        quests: this.quests.serialize(),
+        shelter: this.shelter.serialize(),
+        van: this.van.serialize(),
+        companions: this.companions.serialize(),
+        zombies: this.zombies.zombies.map(z => z.serialize()),
+        weather: this.weather.serialize(),
+        completed: this.quests.complete.slice(),
+        won: this.won,
+        consumedLoot: this.world.interactables.filter(i => i._consumed).map(i => i.id),
+      };
+      localStorage.setItem(`lastshelter.${slot}`, JSON.stringify(data));
+    } catch (e) { /* ignore */ }
+  }
+
+  load(slot = 'slot0') {
+    try {
+      const raw = localStorage.getItem(`lastshelter.${slot}`);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      this.time = data.time ?? 0;
+      this.player.load(data.player);
+      this.inventory.load(data.inventory);
+      this.quests.load(data.quests);
+      this.shelter.load(data.shelter);
+      this.van.load(data.van);
+      this.companions.load(data.companions);
+      this.weather.load(data.weather);
+      if (Array.isArray(data.zombies)) {
+        for (let i = 0; i < this.zombies.zombies.length; i++) {
+          if (data.zombies[i]) this.zombies.zombies[i].load(data.zombies[i]);
+        }
+      }
+      this.won = !!data.won;
+      this.companions.companions.forEach(c => { if (c.down) c.revive(); });
+      // restore consumed loot
+      if (Array.isArray(data.consumedLoot)) {
+        for (const id of data.consumedLoot) {
+          const it = this.world.interactables.find(i => i.id === id);
+          if (it) { it._consumed = true; if (it.mesh) it.mesh.visible = false; }
+        }
+      }
+      this.showToast('Game loaded', 'success');
+      return true;
+    } catch (e) { return false; }
+  }
+
+  hasSave(slot = 'slot0') { return !!localStorage.getItem(`lastshelter.${slot}`); }
+
+  // ---------- main flow ----------
+  togglePause() {
+    if (this.state === 'menu' || this.state === 'ended') return;
+    this.paused = !this.paused;
+    this.ui?.togglePauseMenu?.(this.paused);
+    if (this.paused) exitPointerLock();
+  }
+
+  _showMainMenu() {
+    this.state = 'menu';
+    this.paused = false;
+    this.van.driving = false;
+    this.ui?.closeAllPanels?.();
+    this.ui?.showHUD?.(false);
+    this.ui?.showDriveHUD?.(false);
+    this.ui?.showMainMenu?.(this, this.hasSave('slot0'));
+    exitPointerLock();
+  }
+
+  startNewGame() {
+    // dispose old shelter visuals & van mesh
+    try { this.shelter?.dispose?.(); } catch (e) {}
+    try { this.van?.dispose?.(); } catch (e) {}
+    // reset
+    this.quests = new QuestSystem(this);
+    this.inventory = new Inventory(CONFIG.inventory.size);
+    this.inventory.add('food', 4);
+    this.inventory.add('water', 4);
+    this.inventory.add('wood', 6);
+    this.inventory.add('cloth', 3);
+    this.inventory.add('pistol', 1);
+    this.inventory.add('ammo', 12);
+    this.inventory.add('knife', 1);
+    this.shelter = new Shelter(this);
+    // rebuild player
+    this.player.pos.set(0, terrainHeight(0, 0) + 1.55, 0);
+    this.player.yaw = Math.PI;
+    this.player.health = CONFIG.player.maxHealth; this.player.hunger = 75; this.player.thirst = 80; this.player.stamina = 100;
+    this.player.flashlightOn = false;
+    this.van = new Van(this.scene, -13, -7);
+    this.combat = new Combat(this);
+    this.quests.start('intro');
+    this.quests.start('supplies');
+    this.state = 'playing';
+    this.ui?.showHUD?.(true);
+    this.ui?.showMainMenu?.(null);
+    this.ui?.showToast?.('Survive. Rebuild. Escape.', 'info');
+    this.audio.play('quest');
+  }
+
+  continueGame() {
+    if (this.load('slot0')) {
+      this.state = 'playing';
+      this.ui?.showHUD?.(true);
+      this.ui?.showMainMenu?.(null);
+    } else {
+      this.showToast('No save found', 'warn');
+      this.startNewGame();
+    }
+  }
+
+  // player damage hook
+  playerTakeDamageFromZombie(dmg) {
+    if (this.van.driving) return; // not in vehicle mode? still take damage
+    this.player.takeDamage(dmg);
+    this.audio.play('hurt');
+    this.ui?.flashDamage?.();
+  }
+
+  onZombieKilled(zombie) {
+    // drop loot
+    const count = Math.max(1, Math.floor(1 + zombie.def.reward / 8));
+    const roll = Math.random();
+    const picks = ['food', 'water', 'medicine', 'ammo', 'metal', 'cloth'];
+    const item = picks[Math.floor(Math.random() * picks.length)];
+    this.inventory.add(item, count);
+    this.showToast(`Zombie dropped ${count} ${item}`, 'info');
+    // maybe drop blood-ish effect
+  }
+
+  triggerDeath() {
+    if (this.died) return;
+    this.died = true;
+    this.state = 'ended';
+    this.ui?.showHUD?.(false);
+    this.ui?.showDriveHUD?.(false);
+    this.ui?.showEndScreen?.('You died.', false);
+    exitPointerLock();
+    this.audio.play('roar');
+  }
+
+  winGame() {
+    if (this.won) return;
+    this.won = true;
+    this.state = 'ended';
+    this.ui?.showHUD?.(false);
+    this.ui?.showDriveHUD?.(false);
+    this.ui?.showEndScreen?.('You escaped Raven Island.', true);
+    exitPointerLock();
+  }
+}
+
+// ============================================================
+//  Bootstrap
+// ============================================================
+function boot() {
+  const root = document.getElementById('game-root');
+  const uiRoot = document.getElementById('ui-root');
+  if (!root || !uiRoot) return;
+  const game = new Game(root, uiRoot);
+  window.game = game;
+}
+
+if (typeof window !== 'undefined' && !window.__NO_AUTO_BOOT__) {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+}

@@ -33,3 +33,7 @@ packages/
 # It is a 66 MB self-contained binary; committing it would bloat every clone.
 portable/*.exe
 portable/*.pdb
+
+# LAST SHELTER: ISLAND — game (Node/Vite)
+LastShelterIsland/node_modules/
+LastShelterIsland/dist/

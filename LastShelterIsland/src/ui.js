@@ -1,0 +1,724 @@
+// ============================================================
+//  LAST SHELTER — UI: HUD, panels, menus, minimap (DOM-based)
+// ============================================================
+import { ITEMS, RECIPES, UPGRADES } from './config.js';
+
+const fmt = (v) => Math.round(v);
+
+export class UI {
+  constructor(game, root) {
+    this.game = game;
+    this.root = root;
+    this.panels = {};   // name -> element (visible)
+    this.currentPanel = null;
+    this.minimap = null;
+    this._build();
+  }
+
+  // ===================== DOM build =====================
+  _build() {
+    const root = this.root;
+    root.innerHTML = '';
+
+    // crosshair
+    this.el_crosshair = document.createElement('div');
+    this.el_crosshair.id = 'crosshair';
+    this.el_crosshair.innerHTML = '<div class="dot"></div>';
+    root.appendChild(this.el_crosshair);
+
+    // hitmarker
+    this.el_hitmarker = document.createElement('div');
+    this.el_hitmarker.id = 'hitmarker';
+    this.el_hitmarker.textContent = '✕';
+    root.appendChild(this.el_hitmarker);
+
+    // damage flash
+    this.el_flash = document.createElement('div');
+    this.el_flash.id = 'damage-flash';
+    root.appendChild(this.el_flash);
+
+    // vignette
+    this.el_vignette = document.createElement('div');
+    this.el_vignette.id = 'vignette';
+    root.appendChild(this.el_vignette);
+
+    // HUD
+    this.el_hud = document.createElement('div');
+    this.el_hud.id = 'hud';
+    this.el_hud.innerHTML = `
+      <div id="hud-left">
+        <div class="quest-card" id="quest-card">
+          <div class="q-title">CURRENT MISSION</div>
+          <div class="q-current" id="quest-current">—</div>
+          <div class="q-progress" id="quest-progress"></div>
+        </div>
+        <div class="companion-card" id="companion-card"></div>
+      </div>
+      <div id="hud-center-bottom">
+        <div class="weapon-chip" id="weapon-chip"><span class="icon">🔪</span><span class="name">Knife</span><span class="ammo" id="weapon-ammo">—</span></div>
+      </div>
+      <div id="hud-right">
+        <canvas id="minimap" width="176" height="176"></canvas>
+        <div class="day-night" id="day-night">☀ Morning</div>
+      </div>
+      <div id="hud-bottom-left">
+        <div class="stat"><span class="stat-ico">❤</span><div class="bar health"><div id="bar-health" class="fill"></div></div><span class="stat-val" id="val-health">100</span></div>
+        <div class="stat"><span class="stat-ico">🍖</span><div class="bar hunger"><div id="bar-hunger" class="fill"></div></div><span class="stat-val" id="val-hunger">75</span></div>
+        <div class="stat"><span class="stat-ico">💧</span><div class="bar thirst"><div id="bar-thirst" class="fill"></div></div><span class="stat-val" id="val-thirst">80</span></div>
+        <div class="stat"><span class="stat-ico">⚡</span><div class="bar stamina"><div id="bar-stamina" class="fill"></div></div><span class="stat-val" id="val-stamina">100</span></div>
+      </div>
+      <div id="hud-hint">WASD move · Shift sprint · E interact · F attack · G drive · I inventory · C craft · R shelter · M map · Q quests</div>
+    `;
+    this.minimap = this.el_hud.querySelector('#minimap');
+    root.appendChild(this.el_hud);
+
+    // toasts
+    this.el_toasts = document.createElement('div');
+    this.el_toasts.id = 'toasts';
+    root.appendChild(this.el_toasts);
+
+    // ============ Main menu ============
+    this.el_menu = document.createElement('div');
+    this.el_menu.id = 'main-menu';
+    this.el_menu.innerHTML = `
+      <div class="menu-inner">
+        <div class="logo">LAST SHELTER<span>: ISLAND</span></div>
+        <div class="tagline">A survival story on Raven Island</div>
+        <div class="menu-btns">
+          <button id="btn-new" class="big-btn">New Game</button>
+          <button id="btn-continue" class="big-btn">Continue</button>
+          <button id="btn-settings" class="big-btn ghost">Settings</button>
+          <button id="btn-exit" class="big-btn ghost">Exit</button>
+        </div>
+        <div class="menu-foot">Controls: WASD · Shift · Jump · E · F · G · I · C · R · M · Q</div>
+      </div>
+    `;
+    root.appendChild(this.el_menu);
+
+    // settings panel (also used in pause)
+    this.el_settings = document.createElement('div');
+    this.el_settings.id = 'settings-panel';
+    this.el_settings.innerHTML = `
+      <div class="modal">
+        <h2>Settings</h2>
+        <label>Volume <input id="set-volume" type="range" min="0" max="100" value="45"></label>
+        <label>Mouse sensitivity <input id="set-sensitivity" type="range" min="20" max="200" value="90"></label>
+        <label>Quality <select id="set-quality">
+          <option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+        </select></label>
+        <label><input id="set-hud" type="checkbox" checked> Show HUD hints</label>
+        <button id="set-close" class="btn">Close</button>
+      </div>
+    `;
+    root.appendChild(this.el_settings);
+
+    // pause menu
+    this.el_pause = document.createElement('div');
+    this.el_pause.id = 'pause-menu';
+    this.el_pause.innerHTML = `
+      <div class="modal">
+        <h2>PAUSED</h2>
+        <div class="menu-btns small">
+          <button id="btn-resume" class="big-btn">Resume</button>
+          <button id="btn-save" class="big-btn ghost">Save</button>
+          <button id="btn-pause-settings" class="big-btn ghost">Settings</button>
+          <button id="btn-quit" class="big-btn ghost">Quit to Menu</button>
+        </div>
+      </div>
+    `;
+    root.appendChild(this.el_pause);
+
+    // inventory panel
+    this.el_inventory = document.createElement('div');
+    this.el_inventory.id = 'inventory-panel';
+    this.el_inventory.innerHTML = `
+      <div class="modal wide">
+        <h2>Inventory</h2>
+        <div id="inv-grid"></div>
+        <div id="inv-detail"></div>
+        <button id="inv-close" class="btn">Close (I)</button>
+      </div>
+    `;
+    root.appendChild(this.el_inventory);
+
+    // crafting panel
+    this.el_crafting = document.createElement('div');
+    this.el_crafting.id = 'crafting-panel';
+    this.el_crafting.innerHTML = `
+      <div class="modal wide">
+        <h2>Craft</h2>
+        <div id="craft-list"></div>
+        <button id="craft-close" class="btn">Close (C)</button>
+      </div>
+    `;
+    root.appendChild(this.el_crafting);
+
+    // shelter panel
+    this.el_shelter = document.createElement('div');
+    this.el_shelter.id = 'shelter-panel';
+    this.el_shelter.innerHTML = `
+      <div class="modal wide">
+        <h2>Shelter Upgrades</h2>
+        <div id="shelter-list"></div>
+        <div class="garden-row"><button id="btn-garden" class="btn">Plant Garden (2 seeds)</button></div>
+        <button id="shelter-close" class="btn">Close (R)</button>
+      </div>
+    `;
+    root.appendChild(this.el_shelter);
+
+    // vehicle panel
+    this.el_vehicle = document.createElement('div');
+    this.el_vehicle.id = 'vehicle-panel';
+    this.el_vehicle.innerHTML = `
+      <div class="modal wide">
+        <h2>Van</h2>
+        <div id="van-status"></div>
+        <div id="van-repairs"></div>
+        <div class="garden-row">
+          <button id="btn-fill-fuel" class="btn">Fill Fuel (+15)</button>
+          <button id="btn-drive" class="big-btn">Drive Van</button>
+        </div>
+        <button id="vehicle-close" class="btn">Close (V)</button>
+      </div>
+    `;
+    root.appendChild(this.el_vehicle);
+
+    // quest panel
+    this.el_quests = document.createElement('div');
+    this.el_quests.id = 'quest-panel';
+    this.el_quests.innerHTML = `
+      <div class="modal wide">
+        <h2>Missions</h2>
+        <div id="quest-list"></div>
+        <button id="quests-close" class="btn">Close (Q)</button>
+      </div>
+    `;
+    root.appendChild(this.el_quests);
+
+    // map panel
+    this.el_map = document.createElement('div');
+    this.el_map.id = 'map-panel';
+    this.el_map.innerHTML = `
+      <div class="modal wide">
+        <h2>Raven Island</h2>
+        <canvas id="big-map" width="560" height="420"></canvas>
+        <button id="map-close" class="btn">Close (M)</button>
+      </div>
+    `;
+    root.appendChild(this.el_map);
+
+    // intro overlay
+    this.el_intro = document.createElement('div');
+    this.el_intro.id = 'intro-overlay';
+    this.el_intro.innerHTML = `<div class="intro-title" id="intro-title">LAST SHELTER: ISLAND</div><div class="intro-dialogue" id="intro-dialogue"></div>`;
+    root.appendChild(this.el_intro);
+
+    // end screen
+    this.el_end = document.createElement('div');
+    this.el_end.id = 'end-screen';
+    this.el_end.innerHTML = `<div class="modal"><h1 id="end-title"></h1><p id="end-detail"></p><button id="btn-end-menu" class="big-btn">Main Menu</button></div>`;
+    root.appendChild(this.el_end);
+
+    // exit-confirm screen
+    this.el_exit = document.createElement('div');
+    this.el_exit.id = 'exit-screen';
+    this.el_exit.innerHTML = `<div class="modal"><h1>Thanks for playing.</h1><p>The island will wait.</p><button id="btn-end-play" class="big-btn">Back to Menu</button></div>`;
+    root.appendChild(this.el_exit);
+
+    // drive HUD (speed)
+    this.el_drive = document.createElement('div');
+    this.el_drive.id = 'drive-hud';
+    this.el_drive.innerHTML = `<div class="speed"><span id="drive-speed">0</span> km/h</div><div class="fuel-chip">Fuel: <span id="drive-fuel">0</span>%</div><button id="btn-exit-drive" class="btn">Exit Drive (G)</button>`;
+    root.appendChild(this.el_drive);
+
+    this._bind();
+    this._refreshAll();
+  }
+
+  // ===================== events =====================
+  _bind() {
+    const g = this.game;
+    const el = this.el_menu;
+    el.querySelector('#btn-new').addEventListener('click', () => { g.startNewGame(); });
+    el.querySelector('#btn-continue').addEventListener('click', () => { g.continueGame(); });
+    el.querySelector('#btn-settings').addEventListener('click', () => this.togglePanel('settings'));
+    el.querySelector('#btn-exit').addEventListener('click', () => { this.el_exit.classList.add('visible'); });
+    this.el_exit.querySelector('#btn-end-play').addEventListener('click', () => { this.el_exit.classList.remove('visible'); });
+
+    this.el_settings.querySelector('#set-close').addEventListener('click', () => this.closePanel('settings'));
+    this.el_settings.querySelector('#set-volume').addEventListener('input', (e) => { const v = e.target.value / 100; g.audio.setEnabled(v > 0); if (g.audio.master) g.audio.master.gain.value = v * 0.45; });
+    this.el_settings.querySelector('#set-sensitivity').addEventListener('input', (e) => { g.sensitivity = e.target.value / 100; });
+    this.el_settings.querySelector('#set-quality').addEventListener('change', (e) => { g.setQuality?.(e.target.value); });
+    this.el_settings.querySelector('#set-hud').addEventListener('change', (e) => { this.el_hud.querySelector('#hud-hint').style.display = e.target.checked ? 'block' : 'none'; });
+
+    this.el_pause.querySelector('#btn-resume').addEventListener('click', () => g.togglePause());
+    this.el_pause.querySelector('#btn-save').addEventListener('click', () => { g.save('slot0'); g.showToast('Game saved', 'success'); });
+    this.el_pause.querySelector('#btn-pause-settings').addEventListener('click', () => { this.togglePauseMenu?.(false); this.togglePanel('settings'); });
+    this.el_pause.querySelector('#btn-quit').addEventListener('click', () => { g.togglePause(); g._showMainMenu(); });
+
+    // inventory close
+    this.el_inventory.querySelector('#inv-close').addEventListener('click', () => this.closePanel('inventory'));
+    this.el_crafting.querySelector('#craft-close').addEventListener('click', () => this.closePanel('crafting'));
+    this.el_shelter.querySelector('#shelter-close').addEventListener('click', () => this.closePanel('shelter'));
+    this.el_vehicle.querySelector('#vehicle-close').addEventListener('click', () => this.closePanel('vehicle'));
+    this.el_quests.querySelector('#quests-close').addEventListener('click', () => this.closePanel('quests'));
+    this.el_map.querySelector('#map-close').addEventListener('click', () => this.closePanel('map'));
+    this.el_drive.querySelector('#btn-exit-drive').addEventListener('click', () => g.toggleDrive());
+    this.el_end.querySelector('#btn-end-menu').addEventListener('click', () => { this.el_end.classList.remove('visible'); this.game?._showMainMenu?.(); });
+
+    // shelter actions
+    this.el_shelter.querySelector('#btn-garden').addEventListener('click', () => {
+      const r = g.plantGarden?.();
+      if (r?.ok) g.showToast?.('Garden planted', 'success');
+      else g.showToast?.(r?.reason || 'Could not plant', 'warn');
+      this._refreshPanels();
+    });
+
+    // vehicle actions
+    this.el_vehicle.querySelector('#btn-drive').addEventListener('click', () => g.toggleDrive());
+    this.el_vehicle.querySelector('#btn-fill-fuel').addEventListener('click', () => {
+      if (g.van.fillFuel(g, 3)) { g.showToast('Fuel added', 'success'); this._refreshPanels(); }
+      else g.showToast('No fuel in inventory', 'warn');
+    });
+  }
+
+  // ===================== panels =====================
+  togglePanel(name) {
+    if (this.currentPanel === name) { this.closePanel(name); return; }
+    // close any
+    if (this.currentPanel) this.closePanel(this.currentPanel);
+    const map = {
+      inventory: this.el_inventory,
+      crafting: this.el_crafting,
+      shelter: this.el_shelter,
+      vehicle: this.el_vehicle,
+      quests: this.el_quests,
+      map: this.el_map,
+      settings: this.el_settings,
+    };
+    if (!map[name]) return;
+    this.currentPanel = name;
+    map[name].classList.add('visible');
+    this._refreshPanels();
+    this.game.input._panelOpen = true;
+  }
+
+  closePanel(name) {
+    const map = {
+      inventory: this.el_inventory, crafting: this.el_crafting, shelter: this.el_shelter,
+      vehicle: this.el_vehicle, quests: this.el_quests, map: this.el_map, settings: this.el_settings,
+    };
+    if (name && map[name]) map[name].classList.remove('visible');
+    this.currentPanel = null;
+    this.game.input._panelOpen = false;
+  }
+
+  closeAllPanels() {
+    ['inventory','crafting','shelter','vehicle','quests','map','settings'].forEach(n => this.closePanel(n));
+  }
+
+  _refreshPanels() {
+    this._renderInventory();
+    this._renderCrafting();
+    this._renderShelter();
+    this._renderVehicle();
+    this._renderQuests();
+    this._renderMap();
+    this._renderHUDStatic();
+  }
+
+  _refreshAll() { this._refreshPanels(); }
+
+  // ===================== renderers =====================
+  _renderInventory() {
+    const grid = this.el_inventory.querySelector('#inv-grid');
+    const detail = this.el_inventory.querySelector('#inv-detail');
+    if (!grid) return;
+    const inv = this.game.inventory;
+    grid.innerHTML = '';
+    for (let i = 0; i < inv.slots.length; i++) {
+      const s = inv.slots[i];
+      const cell = document.createElement('button');
+      cell.className = 'inv-cell' + (s ? ' filled' : '');
+      if (s) {
+        const def = ITEMS[s.item];
+        cell.innerHTML = `<span class="ic">${def.icon}</span><span class="cnt">${s.n}</span>`;
+        cell.title = `${def.name} — ${def.desc}`;
+        cell.addEventListener('click', () => this._onInvClick(s));
+      } else {
+        cell.disabled = true;
+      }
+      grid.appendChild(cell);
+    }
+    detail.innerHTML = `<div class="hint">Click an item to use / equip. Click empty space to nothing.</div>`;
+  }
+
+  _onInvClick(slot) {
+    const g = this.game;
+    const def = ITEMS[slot.item];
+    if (!def) return;
+    if (def.use) {
+      // use it
+      if (def.use.heal) g.player.heal(def.use.heal);
+      if (def.use.hunger) g.player.hunger = Math.min(100, g.player.hunger + def.use.hunger);
+      if (def.use.thirst) g.player.thirst = Math.min(100, g.player.thirst + def.use.thirst);
+      g.inventory.remove(slot.item, 1);
+      g.audio.play('refill');
+      g.showToast(`Used ${def.name}`, 'success');
+      this._refreshPanels();
+      return;
+    }
+    if (def.type === 'weapon') {
+      g.setWeapon(slot.item);
+      g.showToast(`Equipped ${def.name}`, 'info');
+      g.audio.play('ui');
+      this._refreshPanels();
+      return;
+    }
+    if (def.type === 'ammo') {
+      g.showToast(`${def.name}: ${slot.n} rounds. Press F to fire.`, 'info');
+      return;
+    }
+    if (slot.item === 'flashlight') {
+      g.toggleFlashlight();
+      this._refreshPanels();
+      return;
+    }
+    g.showToast(`${def.name} — ${def.desc}`, 'info');
+  }
+
+  _renderCrafting() {
+    const wrap = this.el_crafting.querySelector('#craft-list');
+    if (!wrap) return;
+    const g = this.game;
+    wrap.innerHTML = '';
+    for (const r of RECIPES) {
+      const needs = Object.entries(r.needs).map(([k, n]) => `${ITEMS[k]?.icon || ''} ${n}`).join('  ');
+      const can = Object.entries(r.needs).every(([k, n]) => g.inventory.count(k) >= n);
+      const row = document.createElement('div');
+      row.className = 'craft-row' + (can ? '' : ' disabled');
+      row.innerHTML = `<div class="cr-left"><span class="ic">${r.icon}</span><span class="cr-name">${r.name}</span></div><div class="cr-needs">${needs}</div><button class="btn" ${can ? '' : 'disabled'}>Craft ${r.out.n > 1 ? `(×${r.out.n})` : ''}</button>`;
+      const btn = row.querySelector('button');
+      if (can) btn.addEventListener('click', () => {
+        // check & remove
+        for (const [k, n] of Object.entries(r.needs)) g.inventory.remove(k, n);
+        g.inventory.add(r.out.item, r.out.n);
+        g.audio.play('craft');
+        g.showToast(`Crafted ${r.name}`, 'success');
+        this._refreshPanels();
+      });
+      wrap.appendChild(row);
+    }
+  }
+
+  _renderShelter() {
+    const wrap = this.el_shelter.querySelector('#shelter-list');
+    if (!wrap) return;
+    const g = this.game;
+    wrap.innerHTML = '';
+    for (const u of UPGRADES) {
+      const done = g.shelter.upgrades.includes(u.id);
+      const can = !done && Object.entries(u.needs).every(([k, n]) => g.inventory.count(k) >= n);
+      const row = document.createElement('div');
+      row.className = 'craft-row' + (done ? ' done' : (can ? '' : ' disabled'));
+      row.innerHTML = `<div class="cr-left"><span class="ic">${done ? '✓' : '🔧'}</span><span class="cr-name">${u.name}</span></div><div class="cr-needs">${u.rqText}</div><button class="btn" ${done || !can ? 'disabled' : ''}>${done ? 'Done' : 'Build'}</button>`;
+      const btn = row.querySelector('button');
+      if (!done && can) btn.addEventListener('click', () => {
+        const r = g.shelter.craft(u.id);
+        if (r.ok) { g.showToast(`Built: ${u.name}`, 'success'); g.audio.play('upgrade'); }
+        this._refreshPanels();
+      });
+      wrap.appendChild(row);
+    }
+    const gardenBtn = this.el_shelter.querySelector('#btn-garden');
+    if (gardenBtn) gardenBtn.disabled = g.shelter.garden;
+  }
+
+  _renderVehicle() {
+    const wrap = this.el_vehicle.querySelector('#van-status');
+    const repairs = this.el_vehicle.querySelector('#van-repairs');
+    if (!wrap || !repairs) return;
+    const g = this.game;
+    const v = g.van;
+    wrap.innerHTML = `
+      <div class="van-row"><span>Engine</span><div class="bar health"><div class="fill" style="width:${v.engine}%"></div></div><span>${Math.round(v.engine)}</span></div>
+      <div class="van-row"><span>Body</span><div class="bar hunger"><div class="fill" style="width:${v.body}%"></div></div><span>${Math.round(v.body)}</span></div>
+      <div class="van-row"><span>Tires</span><div class="bar thirst"><div class="fill" style="width:${v.tires}%"></div></div><span>${Math.round(v.tires)}</span></div>
+      <div class="van-row"><span>Fuel</span><div class="bar stamina"><div class="fill" style="width:${v.fuel}%"></div></div><span>${Math.round(v.fuel)}</span></div>
+    `;
+    repairs.innerHTML = '';
+    const repairItems = [
+      { id: 'body',   label: 'Body (4 metal, 2 plastic)' },
+      { id: 'engine', label: 'Engine (4 metal, 1 circuit, 1 battery)' },
+      { id: 'tires',  label: 'Tires (2 plastic)' },
+      { id: 'fuel',   label: 'Fuel Tank (2 metal, 3 fuel)' },
+    ];
+    for (const r of repairItems) {
+      const row = document.createElement('div');
+      row.className = 'craft-row';
+      const can = g.van[r.id === 'body' ? 'body' : r.id === 'engine' ? 'engine' : r.id === 'tires' ? 'tires' : 'fuel'] < 100;
+      row.innerHTML = `<div class="cr-left"><span class="ic">🔧</span><span class="cr-name">${r.label}</span></div><button class="btn" ${can ? '' : 'disabled'}>Repair</button>`;
+      row.querySelector('button').addEventListener('click', () => {
+        if (g.van.repair(g, r.id)) { g.showToast(`Repaired: ${r.id}`, 'success'); g.audio.play('upgrade'); }
+        else g.showToast('Not enough parts', 'warn');
+        this._refreshPanels();
+      });
+      repairs.appendChild(row);
+    }
+    if (!g.van.driving && g.van.isRepairable() && !g.van.repaired) {
+      g.van.repaired = true;
+      g.showToast('Van is repaired — press G to drive!', 'success');
+    }
+  }
+
+  _renderQuests() {
+    const list = this.el_quests.querySelector('#quest-list');
+    if (!list) return;
+    const g = this.game;
+    list.innerHTML = '';
+    const byMain = g.quests.quests.filter(q => q.main);
+    const bySide = g.quests.quests.filter(q => !q.main);
+    const section = (title, quests) => {
+      const h = document.createElement('h3'); h.textContent = title; list.appendChild(h);
+      for (const q of quests) {
+        const row = document.createElement('div');
+        row.className = 'quest-row ' + q.state;
+        const status = q.state === 'complete' ? '✅' : q.state === 'active' ? '▶' : '○';
+        const objText = q.objectives.map((o, i) => `${o.text} (${q.progress[i]}/${o.target})`).join('<br>');
+        row.innerHTML = `<span class="q-status">${status}</span><div><b>${q.title}</b><div class="q-obj">${objText || q.text}</div></div>`;
+        list.appendChild(row);
+      }
+    };
+    section('Main Story', byMain);
+    section('Side Missions', bySide);
+  }
+
+  _renderMap() {
+    // draw on big map canvas
+    const canvas = this.el_map.querySelector('#big-map');
+    if (!canvas) return;
+    const ctx = canvas.getContext && canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    // bg
+    ctx.fillStyle = '#1a2230';
+    ctx.fillRect(0, 0, w, h);
+    // ocean ring
+    ctx.fillStyle = '#16303e';
+    ctx.beginPath(); ctx.arc(w/2, h/2, w*0.49, 0, Math.PI*2); ctx.fill();
+    // island
+    ctx.fillStyle = '#2e3b28';
+    ctx.beginPath(); ctx.arc(w/2, h/2, w*0.40, 0, Math.PI*2); ctx.fill();
+    // zones
+    for (const z of this.game.world ? this.game.world.zones || [] : []) { /* placeholder */ }
+    // Simpler approach: draw zones from CONFIG
+    const { ZONES } = this._zoneImports();
+    for (const z of ZONES) {
+      const x = w/2 + (z.cx / 100) * (w * 0.42);
+      const y = h/2 + (z.cz / 100) * (h * 0.42);
+      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',0.55)';
+      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (w * 0.42), 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(z.name, x, y);
+    }
+    // player
+    const p = this.game.van.driving ? this.game.van : this.game.player;
+    const px = w/2 + (p.x / 100) * (w * 0.42);
+    const py = h/2 + (p.z / 100) * (h * 0.42);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#ffcc44';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.stroke();
+  }
+
+  _zoneImports() {
+    // dynamic import not needed — reuse static
+    return { ZONES: this._zones || (this._zones = [
+      { id:'shelter', name:'Shelter', cx:0, cz:6, r:26, color:0x6b7a8a },
+      { id:'city', name:'City', cx:-46, cz:-6, r:30, color:0x707a86 },
+      { id:'forest', name:'Forest', cx:-16, cz:-42, r:34, color:0x3f6a44 },
+      { id:'industrial', name:'Industrial', cx:44, cz:-14, r:30, color:0x6b655c },
+      { id:'barracks', name:'Barracks', cx:30, cz:38, r:28, color:0x5d6b52 },
+      { id:'beach', name:'Beach', cx:-40, cz:46, r:30, color:0x8a6f52 },
+      { id:'airport', name:'Airport', cx:6, cz:-58, r:40, color:0x5f6d77 },
+    ]) };
+  }
+
+  _renderHUDStatic() {
+    // update weapon chip
+    const chip = this.el_hud.querySelector('#weapon-chip');
+    const weaponName = this.game.combat.activeWeapon;
+    const icon = weaponName === 'pistol' ? '🔫' : weaponName === 'melee' ? '🏏' : '🔪';
+    const label = weaponName === 'pistol' ? 'Sidearm' : weaponName === 'melee' ? 'Club' : 'Knife';
+    const ammo = weaponName === 'pistol' ? this.game.inventory.count('ammo') : '—';
+    chip.querySelector('.icon').textContent = icon;
+    chip.querySelector('.name').textContent = label;
+    chip.querySelector('.ammo').textContent = ammo;
+    // companion card
+    const card = this.el_hud.querySelector('#companion-card');
+    card.innerHTML = this.game.companions.companions.map(c => {
+      const status = c.down ? '💀' : '✔';
+      return `<div class="comp"><span>${status}</span><span class="c-name">${c.def.name}</span><span class="c-role">${c.def.role}</span><span class="c-hp">${Math.round(c.hp)}/${c.maxHp}</span></div>`;
+    }).join('');
+  }
+
+  // HUD refresh each frame (called by game)
+  updateHUD(game) {
+    const p = game.player;
+    // bars
+    this.el_hud.querySelector('#bar-health').style.width = `${p.health}%`;
+    this.el_hud.querySelector('#val-health').textContent = fmt(p.health);
+    this.el_hud.querySelector('#bar-hunger').style.width = `${p.hunger}%`;
+    this.el_hud.querySelector('#val-hunger').textContent = fmt(p.hunger);
+    this.el_hud.querySelector('#bar-thirst').style.width = `${p.thirst}%`;
+    this.el_hud.querySelector('#val-thirst').textContent = fmt(p.thirst);
+    this.el_hud.querySelector('#bar-stamina').style.width = `${p.stamina}%`;
+    this.el_hud.querySelector('#val-stamina').textContent = fmt(p.stamina);
+    // day/night
+    const isNight = game.isNight();
+    this.el_hud.querySelector('#day-night').textContent = isNight ? '🌙 Night' : (p.hunger < 25 ? '☀ Day (low food)' : '☀ Day');
+    // vignette at low HP
+    this.el_vignette.style.opacity = p.health < 35 ? String(0.8 - p.health / 50) : '0';
+    // quest tracker
+    this._updateQuestTracker(game);
+    // minimap
+    this._drawMinimap(game);
+  }
+
+  _updateQuestTracker(game) {
+    const el = this.el_hud.querySelector('#quest-current');
+    const prog = this.el_hud.querySelector('#quest-progress');
+    // first active main quest
+    const q = game.quests.quests.find(q => q.main && q.state === 'active');
+    if (!q) {
+      el.textContent = '— All main missions complete —';
+      prog.textContent = '';
+      return;
+    }
+    el.textContent = q.title;
+    const obj = q.objectives.find((o, i) => q.progress[i] < o.target);
+    if (obj) {
+      const idx = q.objectives.indexOf(obj);
+      prog.textContent = `${obj.text}  (${q.progress[idx]}/${obj.target})`;
+    } else {
+      prog.textContent = '— complete —';
+    }
+  }
+
+  _drawMinimap(game) {
+    const c = this.minimap;
+    if (!c) return;
+    const ctx = c.getContext && c.getContext('2d');
+    if (!ctx) return;
+    const W = c.width, H = c.height;
+    ctx.clearRect(0, 0, W, H);
+    // ocean ring
+    ctx.fillStyle = '#16303e';
+    ctx.beginPath(); ctx.arc(W/2, H/2, W*0.49, 0, Math.PI*2); ctx.fill();
+    // island
+    ctx.fillStyle = '#2e3b28';
+    ctx.beginPath(); ctx.arc(W/2, H/2, W*0.40, 0, Math.PI*2); ctx.fill();
+    // zones
+    const zones = this._zoneImports().ZONES;
+    for (const z of zones) {
+      const x = W/2 + (z.cx / 100) * (W * 0.40);
+      const y = H/2 + (z.cz / 100) * (H * 0.40);
+      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',0.6)';
+      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (W * 0.40), 0, Math.PI*2); ctx.fill();
+    }
+    // zombies
+    ctx.fillStyle = '#ff5a4a';
+    for (const z of game.zombies.zombies) {
+      if (z.dead) continue;
+      const x = W/2 + (z.x / 100) * (W * 0.40);
+      const y = H/2 + (z.z / 100) * (H * 0.40);
+      ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI*2); ctx.fill();
+    }
+    // player
+    const p = game.van.driving ? game.van : game.player;
+    const x = W/2 + (p.x / 100) * (W * 0.40);
+    const y = H/2 + (p.z / 100) * (H * 0.40);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#ffcc44'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI*2); ctx.stroke();
+  }
+
+  // ===================== state updates from game =====================
+  showHUD(visible = true) {
+    this.el_hud.style.display = visible ? 'block' : 'none';
+    this.el_crosshair.style.display = visible ? 'flex' : 'none';
+    if (!visible) this.closeAllPanels();
+  }
+
+  togglePauseMenu(paused) {
+    this.el_pause.classList.toggle('visible', paused);
+    if (paused) this.closeAllPanels();
+  }
+
+  showToast(text, kind = 'info') {
+    const t = document.createElement('div');
+    t.className = 'toast ' + kind;
+    t.textContent = text;
+    this.el_toasts.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 500); }, 2400);
+  }
+
+  showHitMarker() {
+    this.el_hitmarker.classList.remove('show');
+    void this.el_hitmarker.offsetWidth;
+    this.el_hitmarker.classList.add('show');
+  }
+
+  flashDamage() {
+    this.el_flash.classList.remove('flash');
+    void this.el_flash.offsetWidth;
+    this.el_flash.classList.add('flash');
+  }
+
+  showDriveHUD(visible) {
+    this.el_drive.classList.toggle('visible', visible);
+  }
+
+  showEndScreen(title, won) {
+    this.el_end.querySelector('#end-title').textContent = title;
+    this.el_end.querySelector('#end-detail').textContent = won ? 'You made it out of Raven Island. The island stays — but you are free.' : 'The darkness took you. The island remembers.';
+    this.el_end.classList.add('visible');
+  }
+
+  // ===================== main menu / intro =====================
+  showMainMenu(game, hasSave) {
+    if (!game) {
+      this.el_menu.classList.remove('visible');
+      this.el_intro.classList.remove('visible');
+      return;
+    }
+    this.el_menu.classList.add('visible');
+    this.el_intro.classList.remove('visible');
+    this.el_menu.querySelector('#btn-continue').disabled = !hasSave;
+    this.el_menu.querySelector('#btn-continue').textContent = hasSave ? 'Continue' : 'Continue (no save)';
+  }
+
+  showIntroOverlay(title) {
+    this.el_intro.classList.add('visible');
+    this.el_intro.querySelector('#intro-title').textContent = title;
+  }
+
+  showIntroDialogue(idx, text) {
+    this.el_intro.classList.add('visible');
+    this.el_intro.querySelector('#intro-dialogue').textContent = text;
+  }
+
+  hideIntro() {
+    this.el_intro.classList.remove('visible');
+  }
+
+  // ===================== resize =====================
+  resizeMinimap() {
+    // nothing (fixed size)
+  }
+}

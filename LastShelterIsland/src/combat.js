@@ -1,0 +1,108 @@
+// ============================================================
+//  LAST SHELTER — combat: melee & pistol firing, raycast hit test
+// ============================================================
+import * as THREE from 'three';
+import { clamp } from './util.js';
+
+export const WEAPONS = {
+  knife:   { name: 'Knife',      dmg: 22, range: 2.6, rate: 1.0, reach: 2.4, windup: 0.18 },
+  pistol:  { name: 'Sidearm',    dmg: 30, range: 60,  rate: 0.34, windup: 0.12, mag: 8, recoil: 0.22 },
+  melee:   { name: 'Heavy Club', dmg: 36, range: 2.4, rate: 1.2, reach: 2.2, windup: 0.28 },
+};
+
+export class Combat {
+  constructor(game) {
+    this.game = game;
+    this.activeWeapon = 'knife'; // default
+    this.lastFireT = -999;
+    this.lastMeleeT = -999;
+    this.flash = 0; // muzzle flash timer
+    this.bobT = 0;
+  }
+
+  has(item) { return this.game.inventory.has(item, 1); }
+
+  setWeaponByItem(itemId) {
+    if (itemId === 'knife') this.activeWeapon = 'knife';
+    else if (itemId === 'pistol') this.activeWeapon = 'pistol';
+    else if (itemId === 'melee')  this.activeWeapon = 'melee';
+  }
+
+  // main attack (F)
+  attack() {
+    const g = this.game;
+    const p = g.player;
+    const weapon = WEAPONS[this.activeWeapon];
+    const now = performance.now() / 1000;
+    if (now - this.lastMeleeT < weapon.rate) return false; // rate limit
+    if (this.activeWeapon === 'pistol') {
+      // needs inventory ammo
+      if (!g.inventory.has('ammo', 1)) { g.showToast('No ammo', 'low'); return false; }
+      const magOk = weapon.mag;
+      g.inventory.remove('ammo', 1);
+      this.lastMeleeT = now;
+      this.flash = 0.12;
+      this.lastFireT = now;
+      // fire: hit test in camera direction
+      const dir = new THREE.Vector3();
+      g.camera.getWorldDirection(dir);
+      this._hitScan(g.player.pos.x + 0, g.player.pos.z + 0, dir);
+      g.audio?.play('shoot');
+      return true;
+    } else {
+      // melee swing
+      this.lastMeleeT = now;
+      this.flash = 0.1;
+      g.audio?.play('melee');
+      // hit scan in front of player
+      const dir = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+      this._hitScan(p.pos.x, p.pos.z, dir, weapon.range);
+      return true;
+    }
+  }
+
+  _hitScan(x, z, dir, rangeOverride = 999) {
+    const g = this.game;
+    const weapon = WEAPONS[this.activeWeapon];
+    const range = rangeOverride < 900 ? rangeOverride : weapon.range;
+    const zombies = g.zombies.zombies;
+    let best = null;
+    let bestD = Infinity;
+    for (const z of zombies) {
+      if (z.dead) continue;
+      const dx = z.x - x, dz = z.z - z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d > range) continue;
+      // angle check vs dir
+      let dot = 0;
+      if (this.activeWeapon === 'pistol') {
+        // dir is world-space camera direction; compare to normalized zombie-to-player
+        const nd = new THREE.Vector3(dx, 0, dz).normalize();
+        dot = dir.dot(nd);
+        if (dot < 0.94) continue;
+      } else {
+        // melee: must be roughly in front
+        const nd = new THREE.Vector3(dx, 0, dz).normalize();
+        dot = new THREE.Vector3(Math.sin(g.player.yaw), 0, Math.cos(g.player.yaw)).dot(nd);
+        if (dot < 0.4) continue;
+      }
+      if (d < bestD) { bestD = d; best = z; }
+    }
+    if (best) {
+      const killed = best.takeDamage(weapon.dmg);
+      g.audio?.play('hit');
+      g.showHitMarker?.();
+      if (killed) {
+        g.onZombieKilled?.(best);
+        g.zombies.nearest(best.x, best.z); // not used; keep alive
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // update per frame — nothing fancy
+  update(dt, game) {
+    if (this.flash > 0) this.flash -= dt;
+  }
+}
