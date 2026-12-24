@@ -1,13 +1,15 @@
 {
   "name": "last-shelter-island",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "electron:dev": "VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "desktop:build": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "three": "^0.160.1"
@@ -15,5 +17,28 @@
   "devDependencies": {
     "jsdom": "^31.3.0",
     "vite": "^5.4.0"
+  },
+  "description": "LAST SHELTER: ISLAND \u2014 Semi-Realistic Survival Edition",
+  "build": {
+    "appId": "com.lastshelter.island",
+    "productName": "LAST SHELTER: ISLAND",
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "directories": {
+      "output": "electron-build"
+    }
   }
 }

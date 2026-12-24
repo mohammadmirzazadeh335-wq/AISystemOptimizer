@@ -6,8 +6,15 @@ import { terrainHeight } from './world.js';
 import { clamp, dist2 } from './util.js';
 
 export class Van {
-  constructor(scene, startX, startZ) {
+  constructor(scene, startX, startZ, opts = {}) {
     this.scene = scene;
+    this.kind = opts.kind || 'van';   // 'van' | 'truck' | 'pickup'
+    this.color = opts.color ?? 0x6a7076;
+    this.accel = opts.accel ?? 18;
+    this.topSpeed = opts.topSpeed ?? 22;
+    this.wheelRadius = opts.wheelRadius ?? 0.42;
+    this.bodyW = opts.bodyW ?? 1.9;
+    this.bodyD = opts.bodyD ?? 4.2;
     this.x = startX; this.z = startZ;
     this.yaw = 0;
     this.speed = 0;
@@ -22,38 +29,69 @@ export class Van {
 
   _buildMesh() {
     const g = new THREE.Group();
-    // body
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6a7076, roughness: 0.55, metalness: 0.4 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 4.2), bodyMat);
-    body.position.y = 1.15; body.castShadow = true;
+    const W = this.bodyW, D = this.bodyD;
+    // main body
+    const bodyMat = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.5, metalness: 0.45 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, 1.45, D), bodyMat);
+    body.position.y = 1.12; body.castShadow = true;
     g.add(body);
+    // hood (front)
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(W - 0.15, 0.5, 1.0), bodyMat);
+    hood.position.set(0, 1.55, -D / 2 + 0.55); hood.castShadow = true;
+    g.add(hood);
     // cab
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.85, 1.5), new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.5, metalness: 0.3 }));
-    cab.position.set(0, 1.85, -1.4); cab.castShadow = true;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.78, 1.35), new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.45, metalness: 0.4 }));
+    cab.position.set(0, 1.78, -D / 2 + 0.75); cab.castShadow = true;
     g.add(cab);
-    // windshield
-    const shield = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.7), new THREE.MeshStandardMaterial({ color: 0x101820, roughness: 0.2, metalness: 0.4, emissive: 0x050a10 }));
-    shield.position.set(0, 2.0, -2.05); g.add(shield);
+    // windshield + side windows
+    const shieldMat = new THREE.MeshStandardMaterial({ color: 0x181e24, roughness: 0.15, metalness: 0.4, emissive: 0x0a1018 });
+    const shield = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.4, 0.62), shieldMat);
+    shield.position.set(0, 1.85, -D / 2 + 0.06);
+    g.add(shield);
+    for (const s of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.55), shieldMat);
+      side.position.set(s * (W / 2 - 0.06), 1.85, -D / 2 + 0.75);
+      side.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(side);
+    }
+    // bumper front & back
+    const bumperMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.6, metalness: 0.5 });
+    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.28, 0.22), bumperMat);
+    bumperF.position.set(0, 0.72, -D / 2 - 0.1);
+    g.add(bumperF);
+    const bumperB = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.28, 0.22), bumperMat);
+    bumperB.position.set(0, 0.72, D / 2 + 0.1);
+    g.add(bumperB);
     // wheels
     this.wheels = [];
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
-    const wheelPositions = [[-1.0, 1.3],[1.0, 1.3],[-1.0, -1.3],[1.0, -1.3]];
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 });
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0x8a8f94, metalness: 0.6, roughness: 0.4 });
+    const wr = this.wheelRadius;
+    const wheelPositions = [[-1.0, 1.25],[1.0, 1.25],[-1.0, -1.25],[1.0, -1.25]];
     for (const [wx, wz] of wheelPositions) {
       const w = new THREE.Group();
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.35, 12), wheelMat);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, 0.38, 14), wheelMat);
       tire.rotation.z = Math.PI / 2;
       tire.castShadow = true;
       w.add(tire);
-      w.position.set(wx, 0.45, wz);
+      // hub
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(wr * 0.5, wr * 0.5, 0.4, 10), hubMat);
+      hub.rotation.z = Math.PI / 2;
+      w.add(hub);
+      w.position.set(wx * (W / 2), 0.45, wz * (D / 2.4));
       g.add(w);
       this.wheels.push(w);
     }
-    // headlights
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xffe9a1 });
+    // headlights + taillights
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xffe9a1 });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xd8402f });
     for (const s of [-1, 1]) {
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), lightMat);
-      hl.position.set(s * 0.6, 1.15, -2.15);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), hlMat);
+      hl.position.set(s * (W / 2 - 0.3), 1.12, -D / 2 - 0.08);
       g.add(hl);
+      const tl = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), tlMat);
+      tl.position.set(s * (W / 2 - 0.25), 1.12, D / 2 + 0.05);
+      g.add(tl);
     }
     this.mesh = g;
     this.mesh.position.set(this.x, terrainHeight(this.x, this.z) + 0.35, this.z);
@@ -109,11 +147,11 @@ export class Van {
     }
     // simple kinematics
     const input = game.input;
-    const accel = (input.vertical ?? 0) * 18; // -1..1
+    const accel = (input.vertical ?? 0) * this.accel; // -1..1
     const steer = (input.horizontal ?? 0) * 2.2;
     this.speed += accel * dt;
     this.speed *= (1 - 0.9 * dt); // drag
-    this.speed = clamp(this.speed, -6, 22);
+    this.speed = clamp(this.speed, -6, this.topSpeed);
     this.yaw -= steer * dt * (Math.abs(this.speed) / 8 + 0.4);
     const dx = Math.sin(this.yaw), dz = Math.cos(this.yaw);
     this.x += dx * this.speed * dt;

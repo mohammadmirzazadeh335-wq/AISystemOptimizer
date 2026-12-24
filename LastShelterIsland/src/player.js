@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 import { terrainHeight } from './world.js';
 import { CONFIG } from './config.js';
+import { WEAPON_MESH as WEAPON_MESH_CONFIG } from './combat.js';
 
 export class Player {
   constructor(scene, game) {
@@ -61,6 +62,10 @@ export class Player {
       this.mesh.add(leg);
       this.legs.push({ mesh: leg, dir: s });
     }
+    // held weapon (visible in right hand)
+    this._weaponMesh = null;
+    this.setWeapon('knife');
+
     this.mesh.position.copy(this.pos);
     this.scene.add(this.mesh);
 
@@ -70,6 +75,42 @@ export class Player {
     this.camHeight = 2.4;
     this.camTargetY = 1.55;
     this.camPos = new THREE.Vector3();
+  }
+
+  setWeapon(name) {
+    // dispose old mesh
+    if (this._weaponMesh) { this.mesh.remove(this._weaponMesh); this._weaponMesh = null; }
+    const cfg = WEAPON_MESH_CONFIG[name] || WEAPON_MESH_CONFIG.knife;
+    const mat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.5, metalness: 0.6 });
+    let geo;
+    if (cfg.geo === 'blade') geo = new THREE.BoxGeometry(0.06, 0.85, 0.18);
+    else if (cfg.geo === 'pistol') geo = new THREE.BoxGeometry(0.12, 0.5, 0.18);
+    else if (cfg.geo === 'club') geo = new THREE.CylinderGeometry(0.11, 0.13, 0.75, 8);
+    else if (cfg.geo === 'axe') geo = new THREE.BoxGeometry(0.08, 0.95, 0.09);
+    else geo = new THREE.BoxGeometry(0.11, 0.95, 0.11); // rifle barrel
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.position.set(0.55, 1.15, 0.25);
+    mesh.rotation.z = -0.4;
+    mesh.rotation.y = 0.18;
+    mesh.scale.setScalar(cfg.scale);
+    if (cfg.geo === 'axe') { // add head
+      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.05), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.7, roughness: 0.35 }));
+      headMesh.position.set(0, 0.42, 0);
+      mesh.add(headMesh);
+    }
+    if (cfg.geo === 'rifle') { // add scope + bolt
+      const scope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4 }));
+      scope.position.set(0, 0.12, -0.1);
+      mesh.add(scope);
+    }
+    if (cfg.geo === 'pistol') { // add grip
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.08), new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.9 }));
+      grip.position.set(0, -0.32, 0);
+      mesh.add(grip);
+    }
+    this.mesh.add(mesh);
+    this._weaponMesh = mesh;
   }
 
   // called each frame

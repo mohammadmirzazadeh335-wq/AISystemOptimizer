@@ -3,7 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { fbm, makeRng, clamp, lerp } from './util.js';
-import { CONFIG, ZONES, ISLAND_RADIUS } from './config.js';
+import { CONFIG, ZONES, ISLAND_RADIUS, NEW_BUILDINGS } from './config.js';
+const __NEW_BUILDINGS__ = NEW_BUILDINGS;
 
 const TERRAIN_RADIUS = ISLAND_RADIUS + 14;
 
@@ -89,6 +90,7 @@ export class World {
   _build() {
     this.mats = this._makeMaterials();
     this._terrain();
+    this._sky();
     this._water();
     this._zonedPoles();
     this._roads();
@@ -99,6 +101,7 @@ export class World {
     this._barracks();
     this._beach();
     this._airport();
+    this._newBuildings();
     this._outerScatter();
   }
 
@@ -139,12 +142,75 @@ export class World {
   }
 
   _water() {
-    const geo = new THREE.PlaneGeometry(TERRAIN_RADIUS * 2.2, TERRAIN_RADIUS * 2.2, 1, 1);
+    const geo = new THREE.PlaneGeometry(TERRAIN_RADIUS * 2.2, TERRAIN_RADIUS * 2.2, 48, 48);
     geo.rotateX(-Math.PI / 2);
     const water = new THREE.Mesh(geo, this.mats.water);
     water.position.y = waterLevel();
     this.scene.add(water);
     this.water = water;
+    this._waterBase = geo.attributes.position.array.slice();
+  }
+
+  _sky() {
+    // Simple gradient sky dome
+    const geo = new THREE.SphereGeometry(320, 16, 12);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { offset: { value: 33 }, exponent: { value: 0.7 }, colorTop: { value: new THREE.Color(0x4a6a80) }, colorBottom: { value: new THREE.Color(0xd8c8a8) } },
+      vertexShader: `varying vec3 vWorldPosition; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPosition = wp.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 colorTop; uniform vec3 colorBottom; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main() { float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y; vec3 col = mix(colorBottom, colorTop, pow(max(h, 0.0), exponent)); gl_FragColor = vec4(col, 1.0); }`,
+    });
+    const sky = new THREE.Mesh(geo, mat);
+    sky.name = 'sky';
+    this.scene.add(sky);
+    this.sky = sky;
+  }
+
+  _label(text, x, z, y = 0, color = '#ffd98a') {
+    // floating canvas-texture label
+    const cnv = document.createElement('canvas');
+    cnv.width = 256; cnv.height = 64;
+    const ctx = cnv.getContext && cnv.getContext('2d');
+    if (!ctx) return null; // headless: no canvas support
+    ctx.fillStyle = 'rgba(10, 14, 16, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect?.(8, 8, 240, 48, 10) || ctx.rect(8, 8, 240, 48);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 212, 138, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 33);
+    const tex = new THREE.CanvasTexture(cnv);
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    const hgt = terrainHeight(x, z);
+    sprite.scale.set(5.5, 1.4, 1);
+    sprite.position.set(x, hgt + (y || 5.5), z);
+    this.scene.add(sprite);
+    return sprite;
+  }
+
+  update(dt) {
+    // animate water
+    if (this.water && this._waterBase) {
+      const geo = this.water.geometry;
+      const pos = geo.attributes.position;
+      const base = this._waterBase;
+      const t = performance.now() * 0.0016;
+      for (let i = 0; i < pos.count; i++) {
+        const bx = base[i * 3], bz = base[i * 3 + 2];
+        const h = Math.sin(t + bx * 0.16) * 0.18 + Math.cos(t * 0.7 + bz * 0.13) * 0.14;
+        pos.setY(i, h);
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
   }
 
   // ---------- zone markers (soft rings) ----------
@@ -210,29 +276,39 @@ export class World {
     const group = new THREE.Group();
     const trunkH = 2.4 * s;
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28 * s, 0.42 * s, trunkH, 7),
+      new THREE.CylinderGeometry(0.26 * s, 0.44 * s, trunkH, 8),
       this.mats.trunk
     );
     trunk.position.y = trunkH / 2;
     trunk.castShadow = true;
     group.add(trunk);
     if (type === 'pine') {
-      const leaves = new THREE.Mesh(
-        new THREE.ConeGeometry(1.5 * s, 3.6 * s, 7),
-        Math.random() < 0.5 ? this.mats.leafA : this.mats.leafB
-      );
-      leaves.position.y = trunkH + 1.4 * s;
-      leaves.castShadow = true;
-      group.add(leaves);
+      // 3 stacked cones for layered canopy
+      for (let i = 0; i < 3; i++) {
+        const r = (1.55 - i * 0.38) * s;
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(r, 2.4 * s, 8),
+          i % 2 === 0 ? this.mats.leafA : this.mats.leafB
+        );
+        cone.position.y = trunkH + 0.6 * s + i * 1.15 * s;
+        cone.castShadow = true;
+        group.add(cone);
+      }
     } else {
-      const blob = new THREE.Mesh(
-        new THREE.SphereGeometry(1.55 * s, 7, 6),
-        Math.random() < 0.5 ? this.mats.leafA : this.mats.leafB
-      );
-      blob.scale.set(1, 0.85, 1);
-      blob.position.y = trunkH + 1.2 * s;
-      blob.castShadow = true;
-      group.add(blob);
+      // 2-3 overlapping blobs for canopy
+      const blobCount = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < blobCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = (1.35 - i * 0.25) * s;
+        const blob = new THREE.Mesh(
+          new THREE.SphereGeometry(r, 8, 7),
+          Math.random() < 0.5 ? this.mats.leafA : this.mats.leafB
+        );
+        blob.scale.set(1, 0.78, 1);
+        blob.position.set(Math.cos(ang) * 0.5 * s, trunkH + 1.15 * s + i * 0.45 * s, Math.sin(ang) * 0.5 * s);
+        blob.castShadow = true;
+        group.add(blob);
+      }
     }
     group.position.set(x, hgt, z);
     group.rotation.y = Math.random() * Math.PI * 2;
@@ -269,32 +345,68 @@ export class World {
     base.position.set(x, hgt + h / 2, z);
     base.castShadow = true; base.receiveShadow = true;
     this.scene.add(base);
-    // roof
-    const roofH = 0.5;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, roofH, d + 0.5), this.mats.roof);
+    // roof slab + ridge
+    const roofH = 0.45;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, roofH, d + 0.6), this.mats.roof);
     roof.position.set(x, hgt + h + roofH / 2, z);
     roof.castShadow = true;
     this.scene.add(roof);
-    // windows (lit or dark)
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.35, d * 0.6), this.mats.roof);
+    ridge.position.set(x, hgt + h + roofH + 0.18, z);
+    ridge.castShadow = true;
+    this.scene.add(ridge);
+    // trim ledge
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.3, d + 0.3), this.mats.wood);
+    trim.position.set(x, hgt + h - 0.15, z);
+    this.scene.add(trim);
+    // windows with frames (lit or dark)
     const winCount = opts.windows ?? 6;
     const lit = opts.lit ?? true;
     const winMat = lit ? this.mats.windowLit : this.mats.windowDark;
-    const winGeo = new THREE.PlaneGeometry(0.7, 0.9);
+    const frameMat = this.mats.woodDark;
     for (let i = 0; i < winCount; i++) {
       const side = i % 2 === 0 ? 'front' : 'back';
-      const off = (i % 3 - 1) * (w * 0.25);
-      const win = new THREE.Mesh(winGeo, winMat);
-      if (side === 'front') { win.position.set(x + off, hgt + h * 0.55 + (i % 4) * 0.8, z + d / 2 + 0.01); }
-      else { win.position.set(x + off, hgt + h * 0.55 + (i % 4) * 0.8, z - d / 2 - 0.01); win.rotation.y = Math.PI; }
-      this.scene.add(win);
+      const off = (i % 3 - 1) * (w * 0.26);
+      const wy = hgt + h * 0.45 + (Math.floor(i / 2) % 3) * 0.9;
+      const frame = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), frameMat);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.92), winMat);
+      if (side === 'front') {
+        frame.position.set(x + off, wy, z + d / 2 + 0.03);
+        pane.position.set(x + off, wy, z + d / 2 + 0.05);
+      } else {
+        frame.position.set(x + off, wy, z - d / 2 - 0.03); frame.rotation.y = Math.PI;
+        pane.position.set(x + off, wy, z - d / 2 - 0.05); pane.rotation.y = Math.PI;
+      }
+      this.scene.add(frame, pane);
     }
-    // door
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), this.mats.woodDark);
-    door.position.set(x, hgt + 1.1, z + d / 2 + 0.02);
+    // door with frame
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), this.mats.woodDark);
+    door.position.set(x, hgt + 1.15, z + d / 2 + 0.05);
     this.scene.add(door);
+    const doorFrame = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5), this.mats.wood);
+    doorFrame.position.set(x, hgt + 1.25, z + d / 2 + 0.02);
+    this.scene.add(doorFrame);
+    door.position.z = z + d / 2 + 0.08;
     this.colliders.addBox(x, z, w / 2, d / 2);
     this.buildings.push({ x, z, w, d, h, mesh: base });
     return base;
+  }
+
+  // ---------- Phase 2: new buildings ----------
+  _newBuildings() {
+    const def = __NEW_BUILDINGS__;
+    for (const b of def) {
+      const mat = this.mats[b.mat] || this.mats.buildingA;
+      this._building(b.cx, b.cz, b.w, b.d, b.h, { mat, windows: b.windows, lit: b.lit });
+      // label
+      this._label(b.name, b.cx, b.cz, b.h + 2.2, '#cfe4e0');
+      // loot chest in front of building
+      this._chest('loot_' + b.id, b.cx, b.cz + b.d / 2 + 2.2, b.loot, b.name + ' Chest');
+      if (b.locked) {
+        const it = this.interactables.find(i => i.id === 'loot_' + b.id);
+        if (it) { it.locked = true; it.name = b.name + ' (Locked)'; }
+      }
+    }
   }
 
   // ---------- loot stash pickup ----------
@@ -355,6 +467,40 @@ export class World {
     this.bed = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 1.2), this.mats.woodDark);
     this.bed.position.set(2, terrainHeight(2, 5) + 0.25, 5);
     this.scene.add(this.bed);
+    // --- Phase 2 shelter parts: pool, storage shed, kitchen hut, labels ---
+    // Pool (decorative, in front of mansion)
+    this._pool(4, 14);
+    // Storage shed
+    this._building(-11, 12, 5, 5, 3.0, { mat: this.mats.woodDark, windows: 2, lit: false });
+    this._label('STORAGE', -11, 12, 4.6, '#d8c8a8');
+    this._chest('loot_storage', -11, 15, [
+      { item: 'wood', n: 6 }, { item: 'metal', n: 5 }, { item: 'food', n: 4 }, { item: 'water', n: 3 },
+    ], 'Storage Shed');
+    // Kitchen annex (small building to the left)
+    this._building(11, 12, 6, 6, 3.0, { mat: this.mats.buildingC, windows: 5, lit: false });
+    this._label('KITCHEN', 11, 12, 4.6, '#d8c8a8');
+    // Main mansion label
+    this._label('RAVEN SHELTER', 0, 12, 6.5, '#ffd98a');
+    this._label('GARAGE', -13, 2, 5.0, '#cfe4e0');
+    this._label('WORKSHOP', 11, 2, 4.6, '#cfe4e0');
+    // garden zone marker
+    this._label('GARDEN', -4, 16, 4.4, '#a8e0a8');
+  }
+
+  _pool(cx, cz) {
+    const hgt = terrainHeight(cx, cz);
+    const pool = new THREE.Group();
+    // basin
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.7, 18), new THREE.MeshStandardMaterial({ color: 0x9aa4a8, roughness: 0.5, metalness: 0.2 }));
+    basin.castShadow = true;
+    pool.add(basin);
+    // water surface
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.2, 18), new THREE.MeshStandardMaterial({ color: 0x4a8a9a, transparent: true, opacity: 0.8, roughness: 0.15, metalness: 0.3 }));
+    water.position.y = 0.25;
+    pool.add(water);
+    pool.position.set(cx, hgt + 0.35, cz);
+    this.scene.add(pool);
+    this.pool = pool;
   }
 
   _city() {
@@ -415,6 +561,7 @@ export class World {
     this._chest('loot_cabin', z.cx + 12, z.cz - 2, [
       { item: 'wood', n: 10 }, { item: 'food', n: 6 }, { item: 'water', n: 5 },
       { item: 'cloth', n: 6 }, { item: 'medicine', n: 2 }, { item: 'battery', n: 1 },
+      { item: 'note', n: 1 },
     ], 'Cabin');
   }
 
@@ -438,6 +585,7 @@ export class World {
     this._chest('loot_industrial', z.cx + 6, z.cz + 2, [
       { item: 'metal', n: 14 }, { item: 'plastic', n: 8 }, { item: 'wire', n: 8 },
       { item: 'circuit', n: 2 }, { item: 'fuel', n: 4 }, { item: 'battery', n: 3 },
+      { item: 'note', n: 1 },
     ], 'Warehouse');
   }
 

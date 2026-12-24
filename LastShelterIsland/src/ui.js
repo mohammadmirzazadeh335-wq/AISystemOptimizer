@@ -1,7 +1,7 @@
 // ============================================================
 //  LAST SHELTER — UI: HUD, panels, menus, minimap (DOM-based)
 // ============================================================
-import { ITEMS, RECIPES, UPGRADES } from './config.js';
+import { ITEMS, RECIPES, UPGRADES, RESEARCH_LEVELS } from './config.js';
 
 const fmt = (v) => Math.round(v);
 
@@ -60,6 +60,8 @@ export class UI {
       <div id="hud-right">
         <canvas id="minimap" width="176" height="176"></canvas>
         <div class="day-night" id="day-night">☀ Morning</div>
+        <div id="hud-research" class="research-badge" title="Research level — collect Field Notes to advance">🔬 R0</div>
+        <div id="hud-siege" class="siege-badge" style="display:none">⚠ SIEGE</div>
       </div>
       <div id="hud-bottom-left">
         <div class="stat"><span class="stat-ico">❤</span><div class="bar health"><div id="bar-health" class="fill"></div></div><span class="stat-val" id="val-health">100</span></div>
@@ -134,6 +136,7 @@ export class UI {
     this.el_inventory.innerHTML = `
       <div class="modal wide">
         <h2>Inventory</h2>
+        <div class="cat-row" id="inv-cats"></div>
         <div id="inv-grid"></div>
         <div id="inv-detail"></div>
         <button id="inv-close" class="btn">Close (I)</button>
@@ -171,7 +174,7 @@ export class UI {
     this.el_vehicle.id = 'vehicle-panel';
     this.el_vehicle.innerHTML = `
       <div class="modal wide">
-        <h2>Van</h2>
+        <h2>Vehicle — <span id="van-kind">Van</span></h2>
         <div id="van-status"></div>
         <div id="van-repairs"></div>
         <div class="garden-row">
@@ -248,7 +251,8 @@ export class UI {
     this.el_settings.querySelector('#set-close').addEventListener('click', () => this.closePanel('settings'));
     this.el_settings.querySelector('#set-volume').addEventListener('input', (e) => { const v = e.target.value / 100; g.audio.setEnabled(v > 0); if (g.audio.master) g.audio.master.gain.value = v * 0.45; });
     this.el_settings.querySelector('#set-sensitivity').addEventListener('input', (e) => { g.sensitivity = e.target.value / 100; });
-    this.el_settings.querySelector('#set-quality').addEventListener('change', (e) => { g.setQuality?.(e.target.value); });
+    this.el_settings.querySelector('#set-quality').addEventListener('change', (e) => { g.setQuality?.(e.target.value); try { localStorage.setItem('ls_quality', e.target.value); } catch (e2) {} });
+    this.el_settings.querySelector('#set-quality').value = this.game.quality || 'high';
     this.el_settings.querySelector('#set-hud').addEventListener('change', (e) => { this.el_hud.querySelector('#hud-hint').style.display = e.target.checked ? 'block' : 'none'; });
 
     this.el_pause.querySelector('#btn-resume').addEventListener('click', () => g.togglePause());
@@ -277,7 +281,7 @@ export class UI {
     // vehicle actions
     this.el_vehicle.querySelector('#btn-drive').addEventListener('click', () => g.toggleDrive());
     this.el_vehicle.querySelector('#btn-fill-fuel').addEventListener('click', () => {
-      if (g.van.fillFuel(g, 3)) { g.showToast('Fuel added', 'success'); this._refreshPanels(); }
+      if (g.activeVehicle.fillFuel(g, 3)) { g.showToast('Fuel added', 'success'); this._refreshPanels(); }
       else g.showToast('No fuel in inventory', 'warn');
     });
   }
@@ -335,6 +339,18 @@ export class UI {
     const detail = this.el_inventory.querySelector('#inv-detail');
     if (!grid) return;
     const inv = this.game.inventory;
+    const cats = ['all', 'consumable', 'weapon', 'ammo', 'research', 'resource'];
+    const catRow = this.el_inventory.querySelector('#inv-cats');
+    if (catRow) {
+      catRow.innerHTML = '';
+      for (const c of cats) {
+        const chip = document.createElement('button');
+        chip.className = 'cat-chip' + (this._invFilter === c ? ' active' : '');
+        chip.textContent = c === 'all' ? 'All' : c.charAt(0).toUpperCase() + c.slice(1);
+        chip.addEventListener('click', () => { this._invFilter = c; this._renderInventory(); });
+        catRow.appendChild(chip);
+      }
+    }
     grid.innerHTML = '';
     for (let i = 0; i < inv.slots.length; i++) {
       const s = inv.slots[i];
@@ -342,6 +358,13 @@ export class UI {
       cell.className = 'inv-cell' + (s ? ' filled' : '');
       if (s) {
         const def = ITEMS[s.item];
+        let shown = true;
+        if (this._invFilter === 'consumable') shown = !!def.use;
+        else if (this._invFilter === 'weapon') shown = def.type === 'weapon';
+        else if (this._invFilter === 'ammo') shown = def.type === 'ammo';
+        else if (this._invFilter === 'research') shown = s.item === 'note';
+        else if (this._invFilter === 'resource') shown = def.type === 'resource';
+        if (!shown) continue;
         cell.innerHTML = `<span class="ic">${def.icon}</span><span class="cnt">${s.n}</span>`;
         cell.title = `${def.name} — ${def.desc}`;
         cell.addEventListener('click', () => this._onInvClick(s));
@@ -391,16 +414,19 @@ export class UI {
     const wrap = this.el_crafting.querySelector('#craft-list');
     if (!wrap) return;
     const g = this.game;
+    const research = g.research?.level || 0;
     wrap.innerHTML = '';
     for (const r of RECIPES) {
       const needs = Object.entries(r.needs).map(([k, n]) => `${ITEMS[k]?.icon || ''} ${n}`).join('  ');
-      const can = Object.entries(r.needs).every(([k, n]) => g.inventory.count(k) >= n);
+      const researchLock = (r.research || 0) > research;
+      const can = !researchLock && Object.entries(r.needs).every(([k, n]) => g.inventory.count(k) >= n);
       const row = document.createElement('div');
       row.className = 'craft-row' + (can ? '' : ' disabled');
-      row.innerHTML = `<div class="cr-left"><span class="ic">${r.icon}</span><span class="cr-name">${r.name}</span></div><div class="cr-needs">${needs}</div><button class="btn" ${can ? '' : 'disabled'}>Craft ${r.out.n > 1 ? `(×${r.out.n})` : ''}</button>`;
+      let badge = '';
+      if (researchLock) badge = `<span class="requires">🔒 Research L${r.research}</span>`;
+      row.innerHTML = `<div class="cr-left"><span class="ic">${r.icon}</span><span class="cr-name">${r.name}</span>${badge}</div><div class="cr-needs">${needs}</div><button class="btn" ${can ? '' : 'disabled'}>Craft ${r.out.n > 1 ? `(×${r.out.n})` : ''}</button>`;
       const btn = row.querySelector('button');
       if (can) btn.addEventListener('click', () => {
-        // check & remove
         for (const [k, n] of Object.entries(r.needs)) g.inventory.remove(k, n);
         g.inventory.add(r.out.item, r.out.n);
         g.audio.play('craft');
@@ -436,10 +462,12 @@ export class UI {
 
   _renderVehicle() {
     const wrap = this.el_vehicle.querySelector('#van-status');
+    const kindEl = this.el_vehicle.querySelector('#van-kind');
+    if (kindEl) kindEl.textContent = this.game.activeVehicle.kind === 'pickup' ? 'Pickup Truck' : 'Van';
     const repairs = this.el_vehicle.querySelector('#van-repairs');
     if (!wrap || !repairs) return;
     const g = this.game;
-    const v = g.van;
+    const v = g.activeVehicle;
     wrap.innerHTML = `
       <div class="van-row"><span>Engine</span><div class="bar health"><div class="fill" style="width:${v.engine}%"></div></div><span>${Math.round(v.engine)}</span></div>
       <div class="van-row"><span>Body</span><div class="bar hunger"><div class="fill" style="width:${v.body}%"></div></div><span>${Math.round(v.body)}</span></div>
@@ -456,18 +484,18 @@ export class UI {
     for (const r of repairItems) {
       const row = document.createElement('div');
       row.className = 'craft-row';
-      const can = g.van[r.id === 'body' ? 'body' : r.id === 'engine' ? 'engine' : r.id === 'tires' ? 'tires' : 'fuel'] < 100;
+      const can = v[r.id === 'body' ? 'body' : r.id === 'engine' ? 'engine' : r.id === 'tires' ? 'tires' : 'fuel'] < 100;
       row.innerHTML = `<div class="cr-left"><span class="ic">🔧</span><span class="cr-name">${r.label}</span></div><button class="btn" ${can ? '' : 'disabled'}>Repair</button>`;
       row.querySelector('button').addEventListener('click', () => {
-        if (g.van.repair(g, r.id)) { g.showToast(`Repaired: ${r.id}`, 'success'); g.audio.play('upgrade'); }
+        if (g.activeVehicle.repair(g, r.id)) { g.showToast(`Repaired: ${r.id}`, 'success'); g.audio.play('upgrade'); }
         else g.showToast('Not enough parts', 'warn');
         this._refreshPanels();
       });
       repairs.appendChild(row);
     }
-    if (!g.van.driving && g.van.isRepairable() && !g.van.repaired) {
-      g.van.repaired = true;
-      g.showToast('Van is repaired — press G to drive!', 'success');
+    if (!v.driving && v.isRepairable() && !v.repaired) {
+      v.repaired = true;
+      g.showToast(`${v.kind.charAt(0).toUpperCase() + v.kind.slice(1)} is repaired — press G to drive!`, 'success');
     }
   }
 
@@ -525,7 +553,7 @@ export class UI {
       ctx.fillText(z.name, x, y);
     }
     // player
-    const p = this.game.van.driving ? this.game.van : this.game.player;
+    const p = this.game.activeVehicle.driving ? this.game.activeVehicle : this.game.player;
     const px = w/2 + (p.x / 100) * (w * 0.42);
     const py = h/2 + (p.z / 100) * (h * 0.42);
     ctx.fillStyle = '#fff';
@@ -581,6 +609,9 @@ export class UI {
     // day/night
     const isNight = game.isNight();
     this.el_hud.querySelector('#day-night').textContent = isNight ? '🌙 Night' : (p.hunger < 25 ? '☀ Day (low food)' : '☀ Day');
+    // siege indicator
+    const siegeEl = this.el_hud.querySelector('#hud-siege');
+    if (siegeEl) siegeEl.style.display = game.siegeState?.active ? 'block' : 'none';
     // vignette at low HP
     this.el_vignette.style.opacity = p.health < 35 ? String(0.8 - p.health / 50) : '0';
     // quest tracker
@@ -639,7 +670,7 @@ export class UI {
       ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI*2); ctx.fill();
     }
     // player
-    const p = game.van.driving ? game.van : game.player;
+    const p = game.activeVehicle.driving ? game.activeVehicle : game.player;
     const x = W/2 + (p.x / 100) * (W * 0.40);
     const y = H/2 + (p.z / 100) * (H * 0.40);
     ctx.fillStyle = '#fff';

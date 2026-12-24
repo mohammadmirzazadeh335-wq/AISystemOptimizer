@@ -2,7 +2,7 @@
 //  LAST SHELTER: ISLAND — main bootstrap & game loop
 // ============================================================
 import * as THREE from 'three';
-import { CONFIG, ZONES } from './config.js';
+import { CONFIG, ZONES, RESEARCH_LEVELS } from './config.js';
 import { ITEMS } from './items.js';
 import { Inventory } from './items.js';
 import { QuestSystem } from './quests.js';
@@ -55,14 +55,19 @@ export class Game {
     this.visibility = new Visibility(this);
     this.inventory = new Inventory(CONFIG.inventory.size);
     this.quests = new QuestSystem(this);
+    this.research = { level: 0, notes: 0 };
     this.shelter = new Shelter(this);
+    this.shelterZonePos = { x: ZONES[0].cx, z: ZONES[0].cz };
+    this.siegeState = { active: false };
     // player at shelter
     this.player = new Player(this.scene, this);
     this.player.pos.set(0, terrainHeight(0, 0) + 1.55, 0);
     this.companions = new CompanionManager(this.scene, this);
     this.zombies = new ZombieManager(this.scene, this, ZombieManager.generateSpawns(ZONES));
-    // van in garage
-    this.van = new Van(this.scene, -13, -7);
+    // van in garage + pickup truck at the industrial yard
+    this.van = new Van(this.scene, -13, -7, { kind: 'van', color: 0x6a7076, accel: 18, topSpeed: 20 });
+    this.pickup = new Van(this.scene, 44, -14, { kind: 'pickup', color: 0x8a6a4a, accel: 26, topSpeed: 26, wheelRadius: 0.5, bodyW: 2.1, bodyD: 4.6 });
+    this.weaponMesh = null;
     this.combat = new Combat(this);
     this.weather = new Weather(this);
 
@@ -140,7 +145,7 @@ export class Game {
     const canvas = this.renderer.domElement;
     window.addEventListener('click', () => { this.audio.resume?.(); });
     canvas.addEventListener('click', () => {
-      if (this.state === 'playing' && !this.paused && !this.van.driving && !this.ui.currentPanel) {
+      if (this.state === 'playing' && !this.paused && !(this._driveTarget?.driving) && !this.ui.currentPanel) {
         canvas.requestPointerLock?.();
       }
     });
@@ -158,8 +163,15 @@ export class Game {
   }
 
   setQuality(q) {
-    const ratio = q === 'low' ? 0.75 : q === 'high' ? Math.min(window.devicePixelRatio, 2) : 1.25;
-    this.renderer.setPixelRatio(ratio);
+    const preset = CONFIG.quality[q] || CONFIG.quality.medium;
+    this.quality = q;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    this.renderer.shadowMap.enabled = preset.shadows;
+    this.renderer.shadowMap.type = preset.shadows ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    if (this.weather && this.weather.sun) {
+      this.weather.sun.castShadow = preset.shadows;
+      if (preset.shadowMapSize) this.weather.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+    }
     this.camera.updateProjectionMatrix();
   }
 
@@ -179,7 +191,7 @@ export class Game {
       this.input.interact = this.input.interact; // edge trigger already set
 
       // mouse look
-      if (document.pointerLockElement && !this.van.driving) {
+      if (document.pointerLockElement && !(this._driveTarget?.driving)) {
         const sens = this.sensitivity ?? 0.9;
         this.player.yaw -= this.input.mouse.dx * 0.0022 * sens;
         this.player.pitch = clamp(this.player.pitch - this.input.mouse.dy * 0.0016 * sens, -0.9, 0.95);
@@ -199,18 +211,19 @@ export class Game {
       if (this.input.toggleFlashlight) this.toggleFlashlight();
       if (this.input.interact) this._interact();
       if (this.input.toggleDrive) this.toggleDrive();
-      if (!this.van.driving) {
+      if (!(this._driveTarget?.driving)) {
         if (this.input.attack) this.combat.attack();
         if (this.mouseTriggerAttack()) this.combat.attack();
       }
 
       // world updates
-      if (this.van.driving) {
+      const driveTarget = this._driveTarget || this.van;
+      if (driveTarget.driving) {
         this.player.mesh.visible = false;
         for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = false; }
-        this.van.update(dt, this);
-        this.camera.position.set(this.van.x, terrainHeight(this.van.x, this.van.z) + 5, this.van.z + 9);
-        this.camera.lookAt(this.van.x, terrainHeight(this.van.x, this.van.z) + 1.5, this.van.z);
+        driveTarget.update(dt, this);
+        this.camera.position.set(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 5, driveTarget.z + 9);
+        this.camera.lookAt(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 1.5, driveTarget.z);
       } else {
         this.player.mesh.visible = true;
         for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = true; }
@@ -220,17 +233,30 @@ export class Game {
       }
       this.zombies.update(dt);
       this.combat.update(dt, this);
-      this.weather.apply(dt, this.van.driving ? this.van : this.player);
+      this.weather.apply(dt, this.activeVehicle.driving ? this.activeVehicle : this.player);
 
       // flashlight follows camera
       this._updateFlashlight();
 
+      // world animation (water, etc.)
+      this.world.update(dt);
+
       // quest auto-sync
       this.quests.syncFromGame();
+
+      // night siege lifecycle
+      const wasSieged = this.siegeState.active;
+      this.siegeState.active = this.isNight();
+      if (this.siegeState.active && !wasSieged) {
+        this.showToast('⚠ NIGHT SIEGE — the dead are coming for the shelter!', 'warn');
+        this.audio?.play('roar');
+      } else if (!this.siegeState.active && wasSieged) {
+        this.showToast('Dawn breaks — the siege lifts', 'success');
+      }
       // airport arrival -> complete airport quest + win
-      if (this.van.driving) {
+      if (driveTarget && driveTarget.driving) {
         const ap = ZONES.find(z => z.id === 'airport');
-        if (ap && dist2(this.van.x, this.van.z, ap.cx, ap.cz) < ap.r * 0.6) {
+        if (ap && dist2(driveTarget.x, driveTarget.z, ap.cx, ap.cz) < ap.r * 0.6) {
           this.quests.setProgress('airport', 'reach', 1);
           if (this.quests.isComplete('airport')) {
             this.winGame();
@@ -323,9 +349,16 @@ export class Game {
       return;
     }
     // bed / garage / workshop interact points (treated as interactables by default)
-    // van garage interact
+    // van or pickup interact
     const dv = dist2(p.x, p.z, this.van.x, this.van.z);
-    if (dv < 4.5 && !this.van.driving) {
+    const dp = dist2(p.x, p.z, this.pickup.x, this.pickup.z);
+    if (dv < 4.5 && dv <= dp && !this.van.driving) {
+      this._driveTarget = this.van;
+      this._openVehiclePanel();
+      return;
+    }
+    if (dp < 4.5 && !this.van.driving) {
+      this._driveTarget = this.pickup;
       this._openVehiclePanel();
       return;
     }
@@ -341,6 +374,11 @@ export class Game {
   }
 
   _doInteract(it) {
+    if (it.locked && !this.inventory.has('key', 1)) {
+      this.showToast(`Locked — need a Door Key (${it.name})`, 'warn');
+      this.audio.play('ui');
+      return;
+    }
     if (it.type === 'loot') {
       it._consumed = true;
       it.mesh.visible = false;
@@ -350,6 +388,8 @@ export class Game {
       }
       this.audio.play('pickup');
       this.showToast(`Picked up loot from ${it.name}`, 'success');
+      if (it.locked) this.inventory.remove('key', 1);
+      this.trackResearch();
       // quest hook: shelter loot / pharmacy / notes
       if (it.id === 'loot_shelter') this.quests.track('intro', 'loot_shelter', 1);
       if (it.id === 'loot_pharmacy') this.quests.track('pharmacy', 'medicine', 1);
@@ -361,6 +401,8 @@ export class Game {
       for (const slot of it.data.items) this.inventory.add(slot.item, slot.n);
       this.audio.play('pickup');
       this.showToast(`Picked up ${it.name}`, 'success');
+      if (it.locked) this.inventory.remove('key', 1);
+      this.trackResearch();
       if (it.id === 'loot_notes') this.quests.track('doctor', 'notes', 1);
     }
   }
@@ -388,7 +430,24 @@ export class Game {
 
   showHitMarker() { this.ui?.showHitMarker?.(); }
 
-  setWeapon(name) { this.combat.setWeaponByItem(name); }
+  // Recompute research level/progress from the inventory research notes we hold
+  trackResearch() {
+    const n = this.inventory.count('note');
+    this.research.notes = n;
+    const before = this.research.level;
+    let level = 0;
+    for (const lvl of RESEARCH_LEVELS) { if (n >= lvl.need) level = lvl.level; }
+    this.research.level = level;
+    if (level > before) {
+      const lvl = RESEARCH_LEVELS.find(l => l.level === level);
+      this.showToast(`Research advanced — ${lvl.title}: ${lvl.desc}`, 'success');
+      this.audio?.play('quest');
+    }
+  }
+
+  setWeapon(name) { this.combat.setWeaponByItem(name); this.player.setWeapon(this.combat.activeWeapon); }
+
+  get activeVehicle() { return this._driveTarget || this.van; }
 
   toggleFlashlight() {
     this.player.flashlightOn = !this.player.flashlightOn;
@@ -422,8 +481,9 @@ export class Game {
   }
 
   toggleDrive() {
-    this.van.toggleDrive(this);
-    if (this.van.driving) {
+    const dt = this._driveTarget || this.van;
+    dt.toggleDrive(this);
+    if (dt.driving) {
       this.ui?.showDriveHUD?.(true);
       exitPointerLock();
     } else {
@@ -442,9 +502,11 @@ export class Game {
         quests: this.quests.serialize(),
         shelter: this.shelter.serialize(),
         van: this.van.serialize(),
+        pickup: this.pickup.serialize(),
         companions: this.companions.serialize(),
         zombies: this.zombies.zombies.map(z => z.serialize()),
         weather: this.weather.serialize(),
+        research: { ...this.research },
         completed: this.quests.complete.slice(),
         won: this.won,
         consumedLoot: this.world.interactables.filter(i => i._consumed).map(i => i.id),
@@ -464,8 +526,10 @@ export class Game {
       this.quests.load(data.quests);
       this.shelter.load(data.shelter);
       this.van.load(data.van);
+      this.pickup.load(data.pickup);
       this.companions.load(data.companions);
       this.weather.load(data.weather);
+      if (data.research) this.research = { level: data.research.level ?? 0, notes: data.research.notes ?? 0 };
       if (Array.isArray(data.zombies)) {
         for (let i = 0; i < this.zombies.zombies.length; i++) {
           if (data.zombies[i]) this.zombies.zombies[i].load(data.zombies[i]);
@@ -499,6 +563,7 @@ export class Game {
     this.state = 'menu';
     this.paused = false;
     this.van.driving = false;
+    if (this.pickup) this.pickup.driving = false;
     this.ui?.closeAllPanels?.();
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
@@ -510,8 +575,11 @@ export class Game {
     // dispose old shelter visuals & van mesh
     try { this.shelter?.dispose?.(); } catch (e) {}
     try { this.van?.dispose?.(); } catch (e) {}
+    try { this.pickup?.dispose?.(); } catch (e) {}
     // reset
     this.quests = new QuestSystem(this);
+    this.research = { level: 0, notes: 0 };
+    this.siegeState = { active: false };
     this.inventory = new Inventory(CONFIG.inventory.size);
     this.inventory.add('food', 4);
     this.inventory.add('water', 4);
@@ -526,7 +594,8 @@ export class Game {
     this.player.yaw = Math.PI;
     this.player.health = CONFIG.player.maxHealth; this.player.hunger = 75; this.player.thirst = 80; this.player.stamina = 100;
     this.player.flashlightOn = false;
-    this.van = new Van(this.scene, -13, -7);
+    this.van = new Van(this.scene, -13, -7, { kind: 'van', color: 0x6a7076, accel: 18, topSpeed: 20 });
+    this.pickup = new Van(this.scene, 44, -14, { kind: 'pickup', color: 0x8a6a4a, accel: 26, topSpeed: 26, wheelRadius: 0.5, bodyW: 2.1, bodyD: 4.6 });
     this.combat = new Combat(this);
     this.quests.start('intro');
     this.quests.start('supplies');
@@ -550,7 +619,7 @@ export class Game {
 
   // player damage hook
   playerTakeDamageFromZombie(dmg) {
-    if (this.van.driving) return; // not in vehicle mode? still take damage
+    if ((this._driveTarget || this.van).driving) return; // not in vehicle mode? still take damage
     this.player.takeDamage(dmg);
     this.audio.play('hurt');
     this.ui?.flashDamage?.();
@@ -563,6 +632,7 @@ export class Game {
     const picks = ['food', 'water', 'medicine', 'ammo', 'metal', 'cloth'];
     const item = picks[Math.floor(Math.random() * picks.length)];
     this.inventory.add(item, count);
+    this.trackResearch();
     this.showToast(`Zombie dropped ${count} ${item}`, 'info');
     // maybe drop blood-ish effect
   }

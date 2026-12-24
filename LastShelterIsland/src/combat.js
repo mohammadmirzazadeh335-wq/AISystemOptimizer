@@ -5,9 +5,20 @@ import * as THREE from 'three';
 import { clamp } from './util.js';
 
 export const WEAPONS = {
-  knife:   { name: 'Knife',      dmg: 22, range: 2.6, rate: 1.0, reach: 2.4, windup: 0.18 },
-  pistol:  { name: 'Sidearm',    dmg: 30, range: 60,  rate: 0.34, windup: 0.12, mag: 8, recoil: 0.22 },
-  melee:   { name: 'Heavy Club', dmg: 36, range: 2.4, rate: 1.2, reach: 2.2, windup: 0.28 },
+  knife:   { name: 'Knife',      dmg: 24, range: 2.7, rate: 0.85, windup: 0.16 },
+  pistol:  { name: 'Sidearm',    dmg: 30, range: 62,  rate: 0.34, windup: 0.12, mag: 8, recoil: 0.22 },
+  melee:   { name: 'Heavy Club', dmg: 36, range: 2.4, rate: 1.2, windup: 0.28 },
+  axe:     { name: 'Axe',        dmg: 38, range: 3.0, rate: 1.05, windup: 0.28 },
+  rifle:   { name: 'Rifle',      dmg: 46, range: 95,  rate: 0.52, windup: 0.32, mag: 6, recoil: 0.34 },
+};
+
+// Per-weapon visual config for the hand-held mesh
+export const WEAPON_MESH = {
+  knife:  { geo: 'blade',  color: 0xd0d4d8, scale: 0.55 },
+  pistol: { geo: 'pistol', color: 0x3a3a3a, scale: 0.8 },
+  melee:  { geo: 'club',   color: 0x6d4a2d, scale: 0.85 },
+  axe:    { geo: 'axe',    color: 0x687c88, scale: 0.9 },
+  rifle:  { geo: 'rifle',  color: 0x46504a, scale: 1.0 },
 };
 
 export class Combat {
@@ -26,6 +37,8 @@ export class Combat {
     if (itemId === 'knife') this.activeWeapon = 'knife';
     else if (itemId === 'pistol') this.activeWeapon = 'pistol';
     else if (itemId === 'melee')  this.activeWeapon = 'melee';
+    else if (itemId === 'axe') this.activeWeapon = 'axe';
+    else if (itemId === 'rifle') this.activeWeapon = 'rifle';
   }
 
   // main attack (F)
@@ -35,7 +48,7 @@ export class Combat {
     const weapon = WEAPONS[this.activeWeapon];
     const now = performance.now() / 1000;
     if (now - this.lastMeleeT < weapon.rate) return false; // rate limit
-    if (this.activeWeapon === 'pistol') {
+    if (this.activeWeapon === 'pistol' || this.activeWeapon === 'rifle') {
       // needs inventory ammo
       if (!g.inventory.has('ammo', 1)) { g.showToast('No ammo', 'low'); return false; }
       const magOk = weapon.mag;

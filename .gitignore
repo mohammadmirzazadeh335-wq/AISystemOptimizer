@@ -37,3 +37,6 @@ portable/*.pdb
 # LAST SHELTER: ISLAND — game (Node/Vite)
 LastShelterIsland/node_modules/
 LastShelterIsland/dist/
+LastShelterIsland-v1-backup/
+LastShelterIsland-v1-backup.zip
+LastShelterIsland/electron-build/

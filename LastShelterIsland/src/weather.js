@@ -128,7 +128,8 @@ export class Weather {
       }
       pos.needsUpdate = true;
       // follow player
-      const focus = this.game.van && this.game.van.driving ? this.game.van : this.game.player;
+      const av = this.game.activeVehicle;
+      const focus = av && av.driving ? av : this.game.player;
       this.rainParticles.position.x = focus.x ?? focus.pos.x;
       this.rainParticles.position.z = focus.z ?? focus.pos.z;
       this.rainParticles.visible = true;
