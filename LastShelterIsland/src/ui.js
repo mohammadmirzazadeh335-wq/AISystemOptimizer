@@ -231,7 +231,18 @@ export class UI {
     // drive HUD (speed)
     this.el_drive = document.createElement('div');
     this.el_drive.id = 'drive-hud';
-    this.el_drive.innerHTML = `<div class="speed"><span id="drive-speed">0</span> km/h</div><div class="fuel-chip">Fuel: <span id="drive-fuel">0</span>%</div><button id="btn-exit-drive" class="btn">Exit Drive (G)</button>`;
+    this.el_drive.innerHTML = `
+      <div class="speed"><span id="drive-speed">0</span> km/h <span id="drive-gear" class="gear">N</span></div>
+      <div class="drive-chips">
+        <div class="fuel-chip">Fuel: <span id="drive-fuel">0</span>%</div>
+        <div class="fuel-chip">Body: <span id="drive-body">0</span>%</div>
+        <div class="fuel-chip">Engine: <span id="drive-engine">0</span>%</div>
+        <div class="fuel-chip"><span id="drive-lights-lbl">Lights OFF</span></div>
+      </div>
+      <div class="drive-hint">W/S drive · A/D steer · SPACE brake · L lights · G exit</div>
+      <button id="btn-exit-drive" class="btn">Exit Drive (G)</button>
+      <button id="btn-toggle-lights" class="btn ghost">Lights (L)</button>
+    `;
     root.appendChild(this.el_drive);
 
     this._bind();
@@ -268,6 +279,7 @@ export class UI {
     this.el_quests.querySelector('#quests-close').addEventListener('click', () => this.closePanel('quests'));
     this.el_map.querySelector('#map-close').addEventListener('click', () => this.closePanel('map'));
     this.el_drive.querySelector('#btn-exit-drive').addEventListener('click', () => g.toggleDrive());
+    this.el_drive.querySelector('#btn-toggle-lights').addEventListener('click', () => { g.activeVehicle.toggleLights?.(); });
     this.el_end.querySelector('#btn-end-menu').addEventListener('click', () => { this.el_end.classList.remove('visible'); this.game?._showMainMenu?.(); });
 
     // shelter actions
@@ -463,23 +475,32 @@ export class UI {
   _renderVehicle() {
     const wrap = this.el_vehicle.querySelector('#van-status');
     const kindEl = this.el_vehicle.querySelector('#van-kind');
-    if (kindEl) kindEl.textContent = this.game.activeVehicle.kind === 'pickup' ? 'Pickup Truck' : 'Van';
+    if (kindEl) {
+      const k = this.game.activeVehicle.kind;
+      kindEl.textContent = k === 'pickup' ? 'Pickup Truck' : (k === 'tank' ? 'Recon Tank' : 'Van');
+    }
     const repairs = this.el_vehicle.querySelector('#van-repairs');
     if (!wrap || !repairs) return;
     const g = this.game;
     const v = g.activeVehicle;
+    const isTank = v.kind === 'tank';
+    const tracksLabel = isTank ? 'Tracks' : 'Tires';
+    const tracksNeeds = isTank ? '4 plastic' : '2 plastic';
+    const bodyNeeds = isTank ? '5 metal, 3 plastic' : '4 metal, 2 plastic';
+    const engNeeds = isTank ? '5 metal, 2 circuit, 2 battery' : '4 metal, 1 circuit, 1 battery';
+    const fuelNeeds = isTank ? '3 metal, 4 fuel' : '2 metal, 3 fuel';
     wrap.innerHTML = `
       <div class="van-row"><span>Engine</span><div class="bar health"><div class="fill" style="width:${v.engine}%"></div></div><span>${Math.round(v.engine)}</span></div>
       <div class="van-row"><span>Body</span><div class="bar hunger"><div class="fill" style="width:${v.body}%"></div></div><span>${Math.round(v.body)}</span></div>
-      <div class="van-row"><span>Tires</span><div class="bar thirst"><div class="fill" style="width:${v.tires}%"></div></div><span>${Math.round(v.tires)}</span></div>
+      <div class="van-row"><span>${tracksLabel}</span><div class="bar thirst"><div class="fill" style="width:${v.tires}%"></div></div><span>${Math.round(v.tires)}</span></div>
       <div class="van-row"><span>Fuel</span><div class="bar stamina"><div class="fill" style="width:${v.fuel}%"></div></div><span>${Math.round(v.fuel)}</span></div>
     `;
     repairs.innerHTML = '';
     const repairItems = [
-      { id: 'body',   label: 'Body (4 metal, 2 plastic)' },
-      { id: 'engine', label: 'Engine (4 metal, 1 circuit, 1 battery)' },
-      { id: 'tires',  label: 'Tires (2 plastic)' },
-      { id: 'fuel',   label: 'Fuel Tank (2 metal, 3 fuel)' },
+      { id: 'body',   label: `Body (${bodyNeeds})` },
+      { id: 'engine', label: `Engine (${engNeeds})` },
+      { id: 'tires',  label: `${tracksLabel} (${tracksNeeds})` },
+      { id: 'fuel',   label: `Fuel Tank (${fuelNeeds})` },
     ];
     for (const r of repairItems) {
       const row = document.createElement('div');
@@ -614,6 +635,7 @@ export class UI {
     if (siegeEl) siegeEl.style.display = game.siegeState?.active ? 'block' : 'none';
     // vignette at low HP
     this.el_vignette.style.opacity = p.health < 35 ? String(0.8 - p.health / 50) : '0';
+    this._updateDriveHUD(game);
     // quest tracker
     this._updateQuestTracker(game);
     // minimap
@@ -713,6 +735,24 @@ export class UI {
 
   showDriveHUD(visible) {
     this.el_drive.classList.toggle('visible', visible);
+  }
+
+  _updateDriveHUD(game) {
+    if (!this.el_drive || this.el_drive.classList.contains('visible') === false) return;
+    const v = game.activeVehicle;
+    if (!v) return;
+    const speedEl = this.el_drive.querySelector('#drive-speed');
+    const gearEl = this.el_drive.querySelector('#drive-gear');
+    const fuelEl = this.el_drive.querySelector('#drive-fuel');
+    const bodyEl = this.el_drive.querySelector('#drive-body');
+    const engEl = this.el_drive.querySelector('#drive-engine');
+    const lightsEl = this.el_drive.querySelector('#drive-lights-lbl');
+    if (speedEl) speedEl.textContent = Math.round(Math.abs(v.speed) * 6);
+    if (gearEl) gearEl.textContent = v.gear ?? 'N';
+    if (fuelEl) fuelEl.textContent = Math.round(v.fuel);
+    if (bodyEl) bodyEl.textContent = Math.round(v.body);
+    if (engEl) engEl.textContent = Math.round(v.engine);
+    if (lightsEl) lightsEl.textContent = v.lightsOn ? 'Lights ON' : 'Lights OFF';
   }
 
   showEndScreen(title, won) {

@@ -595,22 +595,8 @@ export class World {
     this._building(z.cx - 6, z.cz - 2, 10, 7, 4.0, { mat: this.mats.metal, windows: 6, lit: false });
     // barracks dormitory
     this._building(z.cx + 10, z.cz + 6, 8, 6, 3.6, { mat: this.mats.buildingB, windows: 5, lit: false });
-    // tank (visual proxy)
-    const tankMesh = new THREE.Group();
-    const tankBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.2, 5.6), this.mats.rust);
-    tankBody.position.y = 1.4; tankBody.castShadow = true;
-    tankMesh.add(tankBody);
-    const turret = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 2.0), this.mats.rust);
-    turret.position.y = 2.5; turret.position.z = -0.4; turret.castShadow = true;
-    tankMesh.add(turret);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 3.4, 8), this.mats.metal);
-    barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 2.6, 2.4); barrel.castShadow = true;
-    tankMesh.add(barrel);
-    const tankH = terrainHeight(z.cx + 2, z.cz + 8);
-    tankMesh.position.set(z.cx + 2, tankH, z.cz + 8);
-    this.scene.add(tankMesh);
-    this.colliders.addBox(z.cx + 2, z.cz + 8, 2.4, 3.4);
-    this.tank = tankMesh;
+    // tank: now a real driveable vehicle placed by the game (no static mesh here)
+    this.tank = null;
     this._chest('loot_barracks1', z.cx - 6, z.cz - 3, [
       { item: 'ammo', n: 30 }, { item: 'metal', n: 12 }, { item: 'circuit', n: 1 },
       { item: 'plastic', n: 6 }, { item: 'medicine', n: 2 }, { item: 'food', n: 4 },

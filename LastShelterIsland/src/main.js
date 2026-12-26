@@ -14,6 +14,7 @@ import { ZombieManager, Zombie } from './zombies.js';
 import { CompanionManager } from './companions.js';
 import { Shelter } from './shelter.js';
 import { Van } from './vehicle.js';
+import { Tank } from './tank.js';
 import { Combat } from './combat.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
@@ -67,6 +68,7 @@ export class Game {
     // van in garage + pickup truck at the industrial yard
     this.van = new Van(this.scene, -13, -7, { kind: 'van', color: 0x6a7076, accel: 18, topSpeed: 20 });
     this.pickup = new Van(this.scene, 44, -14, { kind: 'pickup', color: 0x8a6a4a, accel: 26, topSpeed: 26, wheelRadius: 0.5, bodyW: 2.1, bodyD: 4.6 });
+    this.tank = new Tank(this.scene, 32, 46, { color: 0x3a4038, accel: 10, topSpeed: 11, yaw: Math.PI });
     this.weaponMesh = null;
     this.combat = new Combat(this);
     this.weather = new Weather(this);
@@ -208,7 +210,10 @@ export class Game {
         if (this.ui && this.ui.currentPanel) this.ui.closePanel(this.ui.currentPanel);
         else this.togglePause();
       }
-      if (this.input.toggleFlashlight) this.toggleFlashlight();
+      if (this.input.toggleFlashlight) {
+        if (this.activeVehicle.driving) this.activeVehicle.toggleLights?.();
+        else this.toggleFlashlight();
+      }
       if (this.input.interact) this._interact();
       if (this.input.toggleDrive) this.toggleDrive();
       if (!(this._driveTarget?.driving)) {
@@ -222,8 +227,23 @@ export class Game {
         this.player.mesh.visible = false;
         for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = false; }
         driveTarget.update(dt, this);
-        this.camera.position.set(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 5, driveTarget.z + 9);
-        this.camera.lookAt(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 1.5, driveTarget.z);
+        // chase camera: behind + above vehicle, smoothed
+        const behind = new THREE.Vector3(0, 0, 1);
+        const yaw = driveTarget.yaw;
+        const camDist = this._chaseDist ?? 8.5;
+        const camH = this._chaseH ?? 4.6;
+        const desired = new THREE.Vector3(
+          driveTarget.x - Math.sin(yaw) * camDist,
+          terrainHeight(driveTarget.x, driveTarget.z) + camH,
+          driveTarget.z - Math.cos(yaw) * camDist
+        );
+        // clamp above terrain
+        const minY = terrainHeight(desired.x, desired.z) + 1.6;
+        if (desired.y < minY) desired.y = minY;
+        if (!this._chasePos) this._chasePos = desired.clone();
+        this._chasePos.lerp(desired, Math.min(1, dt * 5.5));
+        this.camera.position.copy(this._chasePos);
+        this.camera.lookAt(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 1.6, driveTarget.z);
       } else {
         this.player.mesh.visible = true;
         for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = true; }
@@ -361,6 +381,14 @@ export class Game {
       this._driveTarget = this.pickup;
       this._openVehiclePanel();
       return;
+    }
+    if (this.tank) {
+      const dt2 = dist2(p.x, p.z, this.tank.x, this.tank.z);
+      if (dt2 < 5.5 && !(this.tank.driving || this.van.driving || this.pickup.driving)) {
+        this._driveTarget = this.tank;
+        this._openVehiclePanel();
+        return;
+      }
     }
     // workshop: open shelter panel
     const dw = dist2(p.x, p.z, 11, 2);
@@ -503,6 +531,7 @@ export class Game {
         shelter: this.shelter.serialize(),
         van: this.van.serialize(),
         pickup: this.pickup.serialize(),
+        tank: this.tank ? this.tank.serialize() : null,
         companions: this.companions.serialize(),
         zombies: this.zombies.zombies.map(z => z.serialize()),
         weather: this.weather.serialize(),
@@ -527,6 +556,7 @@ export class Game {
       this.shelter.load(data.shelter);
       this.van.load(data.van);
       this.pickup.load(data.pickup);
+      if (this.tank && data.tank) this.tank.load(data.tank);
       this.companions.load(data.companions);
       this.weather.load(data.weather);
       if (data.research) this.research = { level: data.research.level ?? 0, notes: data.research.notes ?? 0 };
@@ -564,6 +594,7 @@ export class Game {
     this.paused = false;
     this.van.driving = false;
     if (this.pickup) this.pickup.driving = false;
+    if (this.tank) this.tank.driving = false;
     this.ui?.closeAllPanels?.();
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
@@ -576,6 +607,7 @@ export class Game {
     try { this.shelter?.dispose?.(); } catch (e) {}
     try { this.van?.dispose?.(); } catch (e) {}
     try { this.pickup?.dispose?.(); } catch (e) {}
+    try { this.tank?.dispose?.(); } catch (e) {}
     // reset
     this.quests = new QuestSystem(this);
     this.research = { level: 0, notes: 0 };
@@ -596,6 +628,7 @@ export class Game {
     this.player.flashlightOn = false;
     this.van = new Van(this.scene, -13, -7, { kind: 'van', color: 0x6a7076, accel: 18, topSpeed: 20 });
     this.pickup = new Van(this.scene, 44, -14, { kind: 'pickup', color: 0x8a6a4a, accel: 26, topSpeed: 26, wheelRadius: 0.5, bodyW: 2.1, bodyD: 4.6 });
+    this.tank = new Tank(this.scene, 32, 46, { color: 0x3a4038, accel: 10, topSpeed: 11, yaw: Math.PI });
     this.combat = new Combat(this);
     this.quests.start('intro');
     this.quests.start('supplies');

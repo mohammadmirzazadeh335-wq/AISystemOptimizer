@@ -178,3 +178,8 @@ html, body, #game-root, #ui-root { width: 100%; height: 100%; overflow: hidden; 
 
 .siege-badge { background: rgba(120, 16, 16, 0.75); border: 1px solid rgba(255, 90, 80, 0.6); color: #ffc9b8; border-radius: 7px; padding: 5px 10px; font-size: 11px; letter-spacing: 1.4px; font-family: monospace; text-align: center; animation: siegePulse 1.2s ease-in-out infinite; }
 @keyframes siegePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* drive HUD extras */
+.gear { font-size: 18px; font-weight: 700; color: #ffb400; margin-left: 10px; padding: 2px 8px; border: 1px solid rgba(255,180,0,0.4); border-radius: 6px; letter-spacing: 1px; }
+.drive-chips { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 4px 0; }
+.drive-hint { font-size: 11px; letter-spacing: 1px; color: #9fb0ac; margin: 2px 0 6px; }
