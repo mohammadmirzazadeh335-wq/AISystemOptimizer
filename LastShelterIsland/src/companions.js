@@ -4,7 +4,14 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { terrainHeight } from './world.js';
-import { dist2 } from './util.js';
+import { dist2, lerp as lerpCompanion } from './util.js';
+import { buildHumanoidRig } from './rig.js';
+import { RigAnimator } from './anim.js';
+
+const COMPANION_VISUAL = {
+  mechanic: { skin: 0xc9a184, jacket: 0x3a5a7a, pants: 0x2a3a4a, boots: 0x1e1610, accent: 0x24303a, cap: true, hair: 0x2c2014 },
+  doctor:   { skin: 0xc9a184, jacket: 0xe4e0d2, pants: 0x5a5058, boots: 0xa09080, accent: 0x30303a, cap: true, hair: 0x3a2a18 },
+};
 
 export const COMPANION_DEFS = [
   {
@@ -39,35 +46,34 @@ export class Companion {
   }
 
   _buildMesh() {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: this.def.color, roughness: 0.85 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.9, 4, 10), mat);
-    body.position.y = 0.95; body.castShadow = true;
-    g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), new THREE.MeshStandardMaterial({ color: 0xc9a184, roughness: 0.7 }));
-    head.position.y = 1.62;
-    g.add(head);
-    // legs
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.55, 3, 8), mat);
-      leg.position.set(s * 0.2, 0.3, 0);
-      g.add(leg);
+    const v = COMPANION_VISUAL[this.def.id] || COMPANION_VISUAL.mechanic;
+    this.rig = buildHumanoidRig({
+      skin: v.skin, jacket: v.jacket, pants: v.pants, boots: v.boots,
+      accent: v.accent, cap: v.cap, hair: v.hair || null, face: true,
+    });
+    this.animator = new RigAnimator();
+    this.mesh = this.rig.root;
+    // doctor: white medical cross on chest
+    if (this.def.id === 'doctor') {
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), new THREE.MeshStandardMaterial({ color: 0xc04040, roughness: 0.6 }));
+      cross.position.set(0.08, 1.25, 0.32);
+      this.mesh.add(cross);
     }
-    // arms
-    for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.6, 3, 8), mat);
-      arm.position.set(s * 0.5, 1.1, 0);
-      g.add(arm);
+    // mechanic: tool belt
+    if (this.def.id === 'mechanic') {
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.3), new THREE.MeshStandardMaterial({ color: 0x3a2e1e, roughness: 0.9 }));
+      belt.position.set(0, 1.02, 0.02);
+      this.mesh.add(belt);
     }
-    this.mesh = g;
     this.mesh.position.set(this.x, terrainHeight(this.x, this.z), this.z);
-    this.scene.add(g);
+    this.scene.add(this.mesh);
   }
 
   takeDamage(amount) {
     if (this.down) return;
     this.hp -= amount;
-    if (this.hp <= 0) { this.hp = 0; this.down = true; this.state = 'down'; }
+    this.animator?.triggerHit?.();
+    if (this.hp <= 0) { this.hp = 0; this.down = true; this.state = 'down'; this.animator?.triggerDeath?.(); }
   }
 
 
@@ -81,6 +87,8 @@ export class Companion {
     this.down = false;
     this.hp = Math.floor(this.maxHp * 0.5);
     this.state = 'follow';
+    this.animator?.revive?.();
+    this.mesh.rotation.z = 0;
   }
 
   update(dt, game) {
@@ -125,6 +133,17 @@ export class Companion {
     this.x = res.x; this.z = res.z;
     this.mesh.position.set(this.x, terrainHeight(this.x, this.z), this.z);
     this.mesh.rotation.y = this.yaw;
+    // animation
+    const moving = !this.down && (Math.abs(target?.x - this.x) > 0.5 || Math.abs(target?.z - this.z) > 0.5);
+    this.animator?.setState(this.down ? 'idle' : (moving ? 'walk' : 'idle'));
+    this.animator?.update(dt, this.rig, { moving: moving && !this.down, jumping: false, sprinting: false, speedNorm: moving ? 0.7 : 0 });
+    // downed: slow fall to side
+    if (this.down) {
+      this.mesh.rotation.z = lerpCompanion(this.mesh.rotation.z, 1.35, Math.min(1, dt * 4));
+      this.mesh.position.y = terrainHeight(this.x, this.z) + 0.15;
+    } else {
+      this.mesh.rotation.z = lerpCompanion(this.mesh.rotation.z, 0, Math.min(1, dt * 4));
+    }
   }
 
   serialize() {

@@ -5,6 +5,17 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { makeRng, clamp, dist2 } from './util.js';
 import { terrainHeight } from './world.js';
+import { buildHumanoidRig } from './rig.js';
+import { RigAnimator } from './anim.js';
+
+const ZOMBIE_VISUAL = {
+  normal:  { scale: 0.98, skin: 0x8a8a68, jacket: 0x424e38, pants: 0x2e3324, boots: 0x241a12, hood: false, cap: false, hair: 0x2a241a },
+  fast:    { scale: 0.82, skin: 0x7a8a6a, jacket: 0x33473a, pants: 0x262e24, boots: 0x1e1610, hood: false, cap: false, hair: 0x1c1610 },
+  heavy:   { scale: 1.38, skin: 0x85705c, jacket: 0x3c3226, pants: 0x2a241c, boots: 0x1c140c, hood: false, cap: false, hair: 0x231a10 },
+  night:   { scale: 0.95, skin: 0x8a7a8a, jacket: 0x2a3542, pants: 0x202833, boots: 0x161818, hood: true, cap: false, hair: 0 },
+  weak:    { scale: 0.74, skin: 0x9a8a78, jacket: 0x4a4636, pants: 0x302d24, boots: 0x1a140e, hood: false, cap: false, hair: 0x2a221a },
+  special: { scale: 1.18, skin: 0x9a4a3a, jacket: 0x4a2620, pants: 0x2a1c18, boots: 0x1a100c, hood: false, cap: true, hair: 0 },
+};
 
 export const ZOMBIE_TYPES = {
   normal: { name: 'Normal Zombie', color: 0x7a8a5a, speed: 2.4, hp: 55, dmg: 9,  radius: 0.55, aggro: 26, attackRange: 1.6, attackCd: 1.3, reward: 6 },
@@ -36,25 +47,36 @@ export class Zombie {
   }
 
   _buildMesh() {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: this.def.color, roughness: 0.9, metalness: 0, flatShading: true });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(this.def.radius, 0.85, 3, 8), mat);
-    body.position.y = 0.95; body.castShadow = true;
-    g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(this.def.radius * 0.72, 8, 8), mat);
-    head.position.y = 1.72; head.castShadow = true;
-    g.add(head);
-    // arms
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.6, 2, 6), mat);
-    arm.position.set(0.45, 1.1, 0.15); arm.rotation.x = 1.1; arm.castShadow = true;
-    g.add(arm);
-    const arm2 = arm.clone(); arm2.position.x = -0.45;
-    g.add(arm2);
-    // legs
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.55, 2, 6), mat);
-      leg.position.set(s * 0.22, 0.3, 0); leg.castShadow = true;
-      g.add(leg);
+    const v = ZOMBIE_VISUAL[this.type] || ZOMBIE_VISUAL.normal;
+    this.rig = buildHumanoidRig({
+      skin: v.skin, jacket: v.jacket, pants: v.pants, boots: v.boots,
+      accent: 0x1a1e16, scale: v.scale, zombie: true,
+      hood: v.hood, cap: v.cap, hair: v.hair || null, face: true,
+    });
+    this.animator = new RigAnimator();
+    this.animator.setZombieMode(true);
+    const g = this.rig.root;
+    // night walkers: semi-transparent + pale glow
+    if (this.type === 'night') {
+      g.traverse(o => {
+        if (o.isMesh) {
+          o.material = o.material.clone();
+          o.material.transparent = true;
+          o.material.opacity = 0.78;
+          o.material.emissive = new THREE.Color(0x1a2432);
+          o.material.emissiveIntensity = 0.35;
+        }
+      });
+    }
+    // infected brute: reddish glow
+    if (this.type === 'special') {
+      g.traverse(o => {
+        if (o.isMesh) {
+          o.material = o.material.clone();
+          o.material.emissive = new THREE.Color(0x3a120a);
+          o.material.emissiveIntensity = 0.4;
+        }
+      });
     }
     this.mesh = g;
     const y = terrainHeight(this.x, this.z);
@@ -64,6 +86,7 @@ export class Zombie {
 
   reset() {
     this.dead = false;
+    this._deathTimer = 0;
     this.hp = this.def.hp;
     this.state = 'idle';
     this.stateT = 0;
@@ -72,17 +95,47 @@ export class Zombie {
     this.attackT = 0;
     this.mesh.visible = true;
     this.mesh.position.set(this.x, terrainHeight(this.x, this.z), this.z);
+    if (this.animator) this.animator.revive?.();
   }
 
   die() {
     this.dead = true;
-    this.mesh.visible = false;
+    this.animator?.triggerDeath?.();
+    this._deathTimer = 0;
   }
 
   takeDamage(dmg) {
     this.hp -= dmg;
+    this.animator?.triggerHit?.();
+    // also flash red briefly
+    this._flash = 0.16;
     if (this.hp <= 0) this.die();
     return this.dead;
+  }
+
+  _updateFlash(dt) {
+    if (this._flash > 0) {
+      this._flash = Math.max(0, this._flash - dt);
+      const intensity = 0.35 + 0.65 * (this._flash / 0.16);
+      this.mesh.traverse(o => {
+        if (o.isMesh && o.material.emissive) o.material.emissive.setHex(0xff3020);
+      });
+      this.mesh.traverse(o => {
+        if (o.isMesh && o.material.emissiveIntensity !== undefined) o.material.emissiveIntensity = 0.6 * intensity;
+      });
+      if (this._flash === 0) this._restoreEmissive();
+    }
+  }
+
+  _restoreEmissive() {
+    const base = this.type === 'night' ? 0x1a2432 : (this.type === 'special' ? 0x3a120a : 0x000000);
+    const baseI = this.type === 'night' ? 0.35 : (this.type === 'special' ? 0.4 : 0);
+    this.mesh.traverse(o => {
+      if (o.isMesh && o.material.emissive) {
+        o.material.emissive.setHex(base);
+        o.material.emissiveIntensity = baseI;
+      }
+    });
   }
 
   // flee position if the player is far
@@ -160,6 +213,7 @@ export class Zombie {
       if (t?.siege) { this.state = 'patrol'; }
       else if (d > this.def.attackRange + 1.2) this.state = 'chase';
       else if (this.attackT <= 0) {
+        this.animator?.triggerAttack?.();
         if (t?.isPlayer) game.playerTakeDamageFromZombie?.(this.def.dmg, this.x, this.z);
         else if (t?.comp) {
           t.comp.takeDamage(this.def.dmg);
@@ -197,7 +251,15 @@ export class Zombie {
   }
 
   update(dt, game) {
-    if (this.dead) return;
+    if (this.dead) {
+      // play death animation briefly, then hide
+      if (this._deathTimer === undefined || this._deathTimer < 0.95) {
+        this._deathTimer = (this._deathTimer ?? 0) + dt;
+        this.animator?.update(dt, this.rig, { moving: false, jumping: false, sprinting: false, speedNorm: 0 });
+      }
+      if (this._deathTimer >= 0.95) this.mesh.visible = false;
+      return;
+    }
     // night siege: chase shelter when siege is active
     if (game.siegeState?.active) {
       const s = game.shelterZonePos;
@@ -209,6 +271,19 @@ export class Zombie {
     }
     this._updateLogic(dt, game);
     this._updateMovement(dt, game);
+    this._updateFlash(dt);
+    // animation
+    const targetSpeed = this.state === 'chase' ? 1.1 : this.state === 'search' ? 0.75 : 0.45;
+    this.animator.setState(this.state === 'chase' ? 'run' : 'walk');
+    this.animator.update(dt, this.rig, {
+      moving: this.state === 'chase' || this.state === 'search' || this.state === 'patrol',
+      jumping: false,
+      sprinting: false,
+      speedNorm: targetSpeed,
+    });
+    // sync mesh position/rotation after rig movement
+    this.mesh.position.set(this.x, terrainHeight(this.x, this.z), this.z);
+    this.mesh.rotation.y = this.yaw;
   }
 
   serialize() {

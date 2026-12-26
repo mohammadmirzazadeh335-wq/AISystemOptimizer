@@ -46,6 +46,7 @@ export class Combat {
     const g = this.game;
     const p = g.player;
     const weapon = WEAPONS[this.activeWeapon];
+    p.attackAnim?.();
     const now = performance.now() / 1000;
     if (now - this.lastMeleeT < weapon.rate) return false; // rate limit
     if (this.activeWeapon === 'pistol' || this.activeWeapon === 'rifle') {
