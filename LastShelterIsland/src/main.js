@@ -261,6 +261,9 @@ export class Game {
       // world animation (water, etc.)
       this.world.update(dt);
 
+      // interiors: door animation + collider management
+      this._updateInteriors(dt);
+
       // quest auto-sync
       this.quests.syncFromGame();
 
@@ -361,8 +364,15 @@ export class Game {
     let best = null, bestD = Infinity;
     for (const it of this.world.interactables) {
       if (it._consumed) continue;
+      // interior furniture only prompts when the player is in that room
+      if (it.interior) {
+        const interior = this.world.interiors.find(i => i.id === it.interior);
+        if (!interior) continue;
+        const inside = interior.inside(p.x, p.z);
+        if (!inside) continue;
+      }
       const d = dist2(p.x, p.z, it.x, it.z);
-      if (d < 2.6 && d < bestD) { bestD = d; best = it; }
+      if (d < (it.interior ? 2.0 : 2.6) && d < bestD) { bestD = d; best = it; }
     }
     if (best) {
       this._doInteract(best);
@@ -432,6 +442,19 @@ export class Game {
       if (it.locked) this.inventory.remove('key', 1);
       this.trackResearch();
       if (it.id === 'loot_notes') this.quests.track('doctor', 'notes', 1);
+    } else if (it.type === 'furniture') {
+      const flavor = it.data?.def?.type === 'bed' ? 'A worn mattress. Good enough to rest on.'
+        : it.data?.def?.type === 'computer' ? 'A blinking workstation. Screens show corrupted data.'
+        : it.data?.def?.type === 'fridge' ? 'Empty shelves and a sour smell. Nothing inside.'
+        : it.data?.def?.type === 'cabinet' ? 'Dusty drawers. They feel empty.'
+        : it.data?.def?.type === 'shelf' ? 'Old books and papers. Some pages flutter in the wind.'
+        : it.data?.def?.type === 'counter' ? 'A battered counter. Stained and scratched.'
+        : it.data?.def?.type === 'table' ? 'A sturdy old table. Looks lived-in.'
+        : it.data?.def?.type === 'desk' ? 'A worn work desk. Drawers stick.'
+        : 'An aged piece of furniture. It once served a purpose.';
+      this.showToast(`${it.name} — ${flavor}`, 'info');
+      this.audio.play('ui');
+      this.player.interactAnim?.();
     }
   }
 
@@ -495,6 +518,20 @@ export class Game {
       this.player._flashlight = null;
       this.player._flashlightTarget = null;
       this.showToast('Flashlight off', 'info');
+    }
+  }
+
+  _updateInteriors(dt) {
+    const p = this.player.pos;
+    if (!this.world.interiors || this.world.interiors.length === 0) return;
+    for (const interior of this.world.interiors) {
+      interior.update(dt, p.x, p.z);
+      const passable = interior.doorPassable();
+      this.world.colliders.setEnabled(`door_${interior.id}`, !passable);
+      // keep interior colliders toggling off when player is far outside (perf not required, keep always-on)
+      const inside = interior.inside(p.x, p.z);
+      if (inside) this._activeInterior = interior;
+      else if (this._activeInterior === interior) this._activeInterior = null;
     }
   }
 

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { fbm, makeRng, clamp, lerp } from './util.js';
 import { CONFIG, ZONES, ISLAND_RADIUS, NEW_BUILDINGS } from './config.js';
+import { Interior } from './interior.js';
 const __NEW_BUILDINGS__ = NEW_BUILDINGS;
 
 const TERRAIN_RADIUS = ISLAND_RADIUS + 14;
@@ -21,12 +22,16 @@ function smoothstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return 
 export function waterLevel() { return 0.25; }
 
 export class Colliders {
-  constructor() { this.boxes = []; this.circles = []; }
-  addBox(cx, cz, hw, hd) { this.boxes.push({ cx, cz, hw, hd }); }
+  constructor() { this.boxes = []; this.circles = []; this._disabled = new Set(); }
+  addBox(cx, cz, hw, hd, id = null) { this.boxes.push({ cx, cz, hw, hd, id }); }
   addCircle(cx, cz, r) { this.circles.push({ cx, cz, r }); }
+  setEnabled(id, on) {
+    if (on) this._disabled.delete(id); else this._disabled.add(id);
+  }
   collide(px, pz) {
     // returns corrected x,z
     for (const b of this.boxes) {
+      if (b.id && this._disabled.has(b.id)) continue;
       // box clamp
       const dx = px - b.cx, dz = pz - b.cz;
       if (Math.abs(dx) < b.hw && Math.abs(dz) < b.hd) {
@@ -57,6 +62,7 @@ export class World {
     this.pickups = [];       // loot piles
     this.buildings = [];
     this.zoneMesh = [];
+    this.interiors = [];
     this._build();
   }
 
@@ -103,6 +109,7 @@ export class World {
     this._airport();
     this._newBuildings();
     this._outerScatter();
+    this._buildInteriors();
   }
 
   // ---------- terrain ----------
@@ -379,17 +386,116 @@ export class World {
       }
       this.scene.add(frame, pane);
     }
-    // door with frame
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), this.mats.woodDark);
-    door.position.set(x, hgt + 1.15, z + d / 2 + 0.05);
-    this.scene.add(door);
-    const doorFrame = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5), this.mats.wood);
-    doorFrame.position.set(x, hgt + 1.25, z + d / 2 + 0.02);
-    this.scene.add(doorFrame);
-    door.position.z = z + d / 2 + 0.08;
-    this.colliders.addBox(x, z, w / 2, d / 2);
-    this.buildings.push({ x, z, w, d, h, mesh: base });
+    // door with frame (skip for enterable buildings — interiors have animated doors)
+    if (!opts.interiorId) {
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), this.mats.woodDark);
+      door.position.set(x, hgt + 1.15, z + d / 2 + 0.05);
+      this.scene.add(door);
+      const doorFrame = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5), this.mats.wood);
+      doorFrame.position.set(x, hgt + 1.25, z + d / 2 + 0.02);
+      this.scene.add(doorFrame);
+      door.position.z = z + d / 2 + 0.08;
+    }
+    if (!opts.interiorId) this.colliders.addBox(x, z, w / 2, d / 2);
+    this.buildings.push({ x, z, w, d, h, mesh: base, id: opts.interiorId || null });
     return base;
+  }
+
+  // ---------- interiors (built once) ----------
+  _buildInteriors() {
+    const defs = [
+      { id: 'shelter_mansion', name: 'Raven Mansion', cx: 0, cz: 12, w: 15, d: 10, h: 3.5, furniture: [
+        { type: 'bed', x: -4, z: 13, rot: 0.12, name: 'Old Queen Bed' },
+        { type: 'table', x: 1.5, z: 10.2, rot: 0.1, name: 'Oak Desk' },
+        { type: 'chair', x: 1.5, z: 11.5, rot: 0.2 },
+        { type: 'shelf', x: -6.2, z: 13.5, rot: 0.15, name: 'Bookshelf' },
+        { type: 'lamp', x: 3.4, z: 13.8, name: 'Table Lamp' },
+        { type: 'rug', x: 0.5, z: 11.5, name: 'Worn Rug' },
+        { type: 'cabinet', x: -5.8, z: 9.0, rot: 0.1, name: 'Storage Cabinet' },
+      ], loot: [] },
+      { id: 'supermarket', name: 'Kestrel Supermarket', cx: -56, cz: -12, w: 7, d: 6, h: 3.4, furniture: [
+        { type: 'counter', x: -56, z: -12.5, rot: 0, name: 'Checkout Counter' },
+        { type: 'shelf', x: -58.6, z: -10.5, rot: 0.3, name: 'Snack Shelf' },
+        { type: 'fridge', x: -53.5, z: -10.6, rot: -0.2, name: 'Coolers' },
+        { type: 'rug', x: -56, z: -12.8, name: 'Worn Rug' },
+      ], loot: [] },
+      { id: 'school', name: 'Kestrel School', cx: -42, cz: -16, w: 6, d: 5, h: 3.3, furniture: [
+        { type: 'desk', x: -43.5, z: -15.2, rot: 0.06, name: 'Desk' },
+        { type: 'desk', x: -41.0, z: -15.2, rot: -0.05, name: 'Desk' },
+        { type: 'desk', x: -42.2, z: -17.8, rot: 0.1, name: 'Teacher Desk' },
+        { type: 'chair', x: -43.5, z: -16.0, rot: 0.1 },
+        { type: 'chair', x: -41.0, z: -16.2, rot: -0.08 },
+        { type: 'shelf', x: -39.6, z: -16.5, rot: 0.12, name: 'Supply Shelf' },
+        { type: 'lamp', x: -44.2, z: -18.5, name: 'Lamp' },
+      ], loot: [] },
+      { id: 'hospital', name: 'Kestrel Hospital', cx: -34, cz: -4, w: 7, d: 5.5, h: 3.5, furniture: [
+        { type: 'bed', x: -36.0, z: -4.6, rot: 0.1, name: 'Patient Bed' },
+        { type: 'bed', x: -32.2, z: -4.6, rot: -0.08, name: 'Patient Bed' },
+        { type: 'counter', x: -34, z: -8.0, rot: 0, name: 'Medicine Cabinet' },
+        { type: 'fridge', x: -37.0, z: -1.9, rot: 0.35, name: 'Stock Cooler' },
+        { type: 'lamp', x: -31.2, z: -7.6, name: 'Lamp' },
+        { type: 'rug', x: -34, z: -3.6, name: 'Worn Rug' },
+      ], loot: [{ item: 'medicine', n: 3 }, { item: 'bandage', n: 2 }] },
+      { id: 'barracks_dorm', name: 'Raven Barracks', cx: 40, cz: 44, w: 7, d: 5, h: 3.3, furniture: [
+        { type: 'bed', x: 38.2, z: 43.0, rot: 0.05, name: 'Cot' },
+        { type: 'bed', x: 41.8, z: 43.0, rot: -0.05, name: 'Cot' },
+        { type: 'table', x: 40, z: 46.6, rot: 0, name: 'Map Table' },
+        { type: 'shelf', x: 43.0, z: 45.4, rot: 0.1, name: 'Supply Shelf' },
+        { type: 'cabinet', x: 36.6, z: 46.3, rot: 0.28, name: 'Locker' },
+      ], loot: [] },
+      { id: 'hotel', name: 'Coral Hotel', cx: -32, cz: 40, w: 11, d: 7, h: 4.0, furniture: [
+        { type: 'counter', x: -32.5, z: 36.6, rot: 0, name: 'Front Desk' },
+        { type: 'lamp', x: -36.6, z: 41.2, name: 'Lamp' },
+        { type: 'lamp', x: -28.2, z: 41.2, name: 'Lamp' },
+        { type: 'cabinet', x: -36.6, z: 38.2, rot: 0.2, name: 'Lobby Cabinet' },
+        { type: 'table', x: -29.2, z: 42.6, rot: 0.15, name: 'Coffee Table' },
+        { type: 'chair', x: -29.2, z: 41.7, rot: -0.1 },
+        { type: 'bed', x: -36.4, z: 43.0, rot: 0.5, name: 'Guest Bed' },
+      ], loot: [{ item: 'cloth', n: 4 }, { item: 'food', n: 3 }] },
+      { id: 'research', name: 'Research Center', cx: 62, cz: -14, w: 9, d: 8, h: 3.8, furniture: [
+        { type: 'computer', x: 61.0, z: -17.2, rot: 0.1, name: 'Workstation' },
+        { type: 'computer', x: 64.5, z: -16.4, rot: -0.3, name: 'Workstation' },
+        { type: 'desk', x: 60.5, z: -11.0, rot: 0.04, name: 'Scientist Desk' },
+        { type: 'shelf', x: 65.5, z: -12.2, rot: -0.1, name: 'Research Shelf' },
+        { type: 'cabinet', x: 57.7, z: -16.4, rot: 0.2, name: 'Specimen Cabinet' },
+        { type: 'counter', x: 63.5, z: -18.4, rot: 0, name: 'Prep Counter' },
+      ], loot: [{ item: 'circuit', n: 2 }, { item: 'note', n: 1 }] },
+    ];
+    for (const def of defs) {
+      const interior = new Interior({ ...def, doorSide: 'front' });
+      this.scene.add(interior.group);
+      const hw = def.w / 2, hd = def.d / 2;
+      const gapHalf = 1.0;
+      const segW = (def.w - gapHalf * 2) / 2;
+      const wallT = 0.16;
+      this.colliders.addBox(def.cx - (gapHalf + segW / 2), def.cz + hd, segW / 2, wallT, `front_${interior.id}_L`);
+      this.colliders.addBox(def.cx + (gapHalf + segW / 2), def.cz + hd, segW / 2, wallT, `front_${interior.id}_R`);
+      this.colliders.addBox(def.cx, def.cz - hd, hw, wallT, `back_${interior.id}`);
+      this.colliders.addBox(def.cx - hw, def.cz, wallT, hd, `left_${interior.id}`);
+      this.colliders.addBox(def.cx + hw, def.cz, wallT, hd, `right_${interior.id}`);
+      this.colliders.addBox(def.cx, def.cz + hd, gapHalf + 0.1, 0.18, `door_${interior.id}`);
+      for (const c of interior.colliders) this.colliders.addBox(c.cx, c.cz, c.hw, c.hd, c.id);
+      for (const it of interior.interactables) {
+        this.interactables.push({ id: `furn_${interior.id}_${it.name}`, type: 'furniture', name: it.name, x: it.x, z: it.z, mesh: it.mesh, data: { def: it.def }, interior: interior.id });
+      }
+      // interior loot: single chest per interior placed away from furniture center
+      if (def.loot.length) {
+        const lootX = def.cx + def.w * 0.22;
+        const lootZ = def.cz - def.d * 0.18;
+        const hgt = terrainHeight(lootX, lootZ);
+        const items = def.loot.map(i => ({ item: i.item, n: i.n }));
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.85, 0.55, 0.85),
+          new THREE.MeshStandardMaterial({ color: 0x3b4a36, roughness: 0.8, metalness: 0.2 })
+        );
+        mesh.position.set(lootX, hgt + 0.28, lootZ);
+        mesh.castShadow = true;
+        mesh.userData.interactable = true;
+        this.scene.add(mesh);
+        this.interactables.push({ id: `loot_${interior.id}`, type: 'chest', name: `${interior.name} Chest`, x: lootX, z: lootZ, mesh, data: { items }, interior: interior.id });
+      }
+      this.interiors.push(interior);
+    }
   }
 
   // ---------- Phase 2: new buildings ----------
@@ -397,7 +503,7 @@ export class World {
     const def = __NEW_BUILDINGS__;
     for (const b of def) {
       const mat = this.mats[b.mat] || this.mats.buildingA;
-      this._building(b.cx, b.cz, b.w, b.d, b.h, { mat, windows: b.windows, lit: b.lit });
+      this._building(b.cx, b.cz, b.w, b.d, b.h, { mat, windows: b.windows, lit: b.lit, interiorId: b.interiorId });
       // label
       this._label(b.name, b.cx, b.cz, b.h + 2.2, '#cfe4e0');
       // loot chest in front of building
@@ -444,7 +550,7 @@ export class World {
   _shelter() {
     const z = ZONES[0];
     // Mansion (main)
-    this.shelterMain = this._building(0, 12, 17, 12, 4.2, { mat: this.mats.buildingB, windows: 8, lit: false });
+    this.shelterMain = this._building(0, 12, 17, 12, 4.2, { mat: this.mats.buildingB, windows: 8, lit: false, interiorId: 'shelter_mansion' });
     // Garage (left of mansion)
     this.garage = this._building(-13, 2, 7, 10, 3.6, { mat: this.mats.buildingA, windows: 2, lit: false });
     // Workshop (right of mansion)
@@ -506,13 +612,15 @@ export class World {
   _city() {
     const z = ZONES[1];
     // main road center street
-    this._building(z.cx - 10, z.cz - 6, 7, 6, 4.4, { mat: this.mats.buildingA, windows: 5, lit: false }); // supermarket-ish
-    this._building(z.cx + 4, z.cz - 10, 6, 5, 4.2, { mat: this.mats.buildingC, windows: 6, lit: true }); // school
+    this._building(z.cx - 10, z.cz - 6, 7, 6, 4.4, { mat: this.mats.buildingA, windows: 5, lit: false, interiorId: 'supermarket' }); // supermarket
+    this._building(z.cx + 4, z.cz - 10, 6, 5, 4.2, { mat: this.mats.buildingC, windows: 6, lit: true, interiorId: 'school' }); // school
     this._building(z.cx + 12, z.cz + 3, 6, 5, 3.8, { mat: this.mats.buildingB, windows: 3, lit: false }); // house
     this._building(z.cx - 8, z.cz + 9, 7, 6, 4.0, { mat: this.mats.buildingA, windows: 4, lit: false }); // house
     this._building(z.cx + 1, z.cz + 12, 6, 6, 3.6, { mat: this.mats.buildingB, windows: 3, lit: false }); // house
     // pharmacy — taller beacon
-    this._building(z.cx + 18, z.cz - 4, 5, 5, 6.4, { mat: this.mats.whiteMetal, windows: 5, lit: true });
+    this._building(z.cx + 18, z.cz - 4, 5, 5, 6.4, { mat: this.mats.whiteMetal, windows: 5, lit: true }); // pharmacy (non-enterable)
+    // hospital (enterable)
+    this._building(z.cx + 12, z.cz + 2, 8, 6, 4.2, { mat: this.mats.whiteMetal, windows: 8, lit: true, interiorId: 'hospital' });
     // pharmacy loot (medicine)
     this._chest('loot_pharmacy', z.cx + 18, z.cz - 2, [
       { item: 'medicine', n: 6 }, { item: 'bandage', n: 4 }, { item: 'food', n: 3 },
@@ -594,7 +702,7 @@ export class World {
     // fortified building
     this._building(z.cx - 6, z.cz - 2, 10, 7, 4.0, { mat: this.mats.metal, windows: 6, lit: false });
     // barracks dormitory
-    this._building(z.cx + 10, z.cz + 6, 8, 6, 3.6, { mat: this.mats.buildingB, windows: 5, lit: false });
+    this._building(z.cx + 10, z.cz + 6, 8, 6, 3.6, { mat: this.mats.buildingB, windows: 5, lit: false, interiorId: 'barracks_dorm' });
     // tank: now a real driveable vehicle placed by the game (no static mesh here)
     this.tank = null;
     this._chest('loot_barracks1', z.cx - 6, z.cz - 3, [

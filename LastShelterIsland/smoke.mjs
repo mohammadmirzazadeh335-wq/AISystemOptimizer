@@ -146,6 +146,33 @@ try { game.ui._renderShelter(); check('shelter render works', true); } catch (e)
 try { game.ui._renderVehicle(); check('vehicle render works', true); } catch (e) { check('vehicle render works (' + e.message + ')', false); }
 try { game.ui._renderQuests(); check('quest render works', true); } catch (e) { check('quest render works (' + e.message + ')', false); }
 
+console.log('\n--- Interiors ---');
+check('interiors built (7)', game.world.interiors.length === 7);
+const shelter = game.world.interiors.find(i => i.id === 'shelter_mansion');
+check('shelter interior found', !!shelter);
+// player near door -> door opens
+game.player.pos.set(shelter.doorX, 0, shelter.doorZ + 1.5);
+shelter.update(0.1, game.player.pos.x, game.player.pos.z);
+check('shelter door opens near door', shelter.doorOpen > 0.2);
+// player deep inside room -> no door needed, furniture colliders present
+game.player.pos.set(shelter.cx, 0, shelter.cz);
+const insideNow = shelter.inside(game.player.pos.x, game.player.pos.z);
+check('player inside mansion interior', insideNow === 'inside');
+
+console.log('\n--- Animations ---');
+game.player.moving = true;
+game.player.animator.setState('walk');
+try { game.player.animator.update(0.05, game.player.rig, { moving: true, jumping: false, sprinting: false, speedNorm: 1 }); check('player walk animation runs', true); } catch (e) { check('player walk animation (' + e.message + ')', false); }
+try { game.player.animator.setState('idle'); game.player.animator.update(0.05, game.player.rig, { moving: false, speedNorm: 0 }); check('player idle animation runs', true); } catch (e) { check('player idle animation (' + e.message + ')', false); }
+try {
+  const z = game.zombies.zombies[0];
+  z._updateLogic(0.05, game);
+  z.update(0.05, game);
+  check('zombie animation runs', !!z.animator);
+} catch (e) { check('zombie animation (' + e.message + ')', false); }
+try { game.player.setWeapon('rifle'); check('player weapon switch (rifle)', true); } catch (e) { check('player weapon switch (' + e.message + ')', false); }
+try { game.player.setWeapon('axe'); check('player weapon switch (axe)', true); } catch (e) { check('player weapon switch (axe) (' + e.message + ')', false); }
+
 console.log('\n--- Save / Load ---');
 game.save('slot0');
 check('save works', !!localStorage.getItem('lastshelter.slot0'));
