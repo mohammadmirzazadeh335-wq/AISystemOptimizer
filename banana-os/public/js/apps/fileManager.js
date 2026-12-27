@@ -35,6 +35,10 @@ export const app = {
       view: read('files.view', 'list'),
       preview: read('files.preview', true),
       query: '',
+      sort: read('files.sort', { key: 'name', dir: 1 }),
+      favorites: read('files.favorites', []),
+      recent: read('files.recent', []),
+      quick: [],
       history: [],
       forward: [],
       error: null,
@@ -73,7 +77,47 @@ export const app = {
 
     const $ = (sel) => body.querySelector(sel);
     const root = body.querySelector('.app');
-    const list = () => st.entries.filter((e) => !st.query || e.name.toLowerCase().includes(st.query.toLowerCase()));
+    const list = () => sortEntries(st.entries.filter((e) => !st.query || e.name.toLowerCase().includes(st.query.toLowerCase())), st.sort);
+
+    /** Folders always come first; then the chosen column in the chosen direction. */
+    function sortEntries(entries, { key, dir }) {
+      const val = {
+        name: (e) => e.name.toLowerCase(),
+        mtime: (e) => e.mtime || 0,
+        size: (e) => (e.type === 'dir' ? -1 : e.size || 0),
+        type: (e) => (e.type === 'dir' ? '' : (e.name.includes('.') ? e.name.split('.').pop().toLowerCase() : '')),
+      }[key] || ((e) => e.name.toLowerCase());
+      return entries.slice().sort((a, b) => {
+        if ((a.type === 'dir') !== (b.type === 'dir')) return a.type === 'dir' ? -1 : 1;
+        const x = val(a);
+        const y = val(b);
+        if (x < y) return -1 * dir;
+        if (x > y) return 1 * dir;
+        return a.name.localeCompare(b.name) * dir;
+      });
+    }
+
+    function setSort(key) {
+      const cur = st.sort;
+      st.sort = { key, dir: cur.key === key ? -cur.dir : 1 };
+      write('files.sort', st.sort);
+      renderContent();
+    }
+
+    function toggleFavorite(entry) {
+      const has = st.favorites.some((f) => f.path === entry.path);
+      st.favorites = has
+        ? st.favorites.filter((f) => f.path !== entry.path)
+        : [...st.favorites, { path: entry.path, name: entry.name }];
+      write('files.favorites', st.favorites);
+      render();
+    }
+
+    function recordRecent(entry) {
+      const next = [{ path: entry.path, name: entry.name, at: Date.now() }, ...st.recent.filter((r) => r.path !== entry.path)].slice(0, 12);
+      st.recent = next;
+      write('files.recent', next);
+    }
 
     function setNotice(text, cls = '') {
       return `<div class="notice ${cls}" style="margin:14px">${text}</div>`;
@@ -133,6 +177,7 @@ export const app = {
         return;
       }
       const home = st.roots[0]?.path;
+      if (home) await loadQuickAccess(home);
       if (home) await go(home, { push: false });
       else render();
     }
@@ -230,14 +275,44 @@ export const app = {
       const side = $('#fm-side');
       const home = st.roots[0];
       const mounts = st.roots.slice(1);
+      const navItem = (attrs, ic, label, on = false) => `<button class="side-item ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(label)}</span></button>`;
       side.innerHTML = `
-        <h4>Locations</h4>
+        <h4>Favorites</h4>
+        ${st.favorites.length ? st.favorites.map((f) => navItem(`data-fav="${escapeHtml(f.path)}" title="${escapeHtml(f.path)}"`, 'star', f.name, st.path === f.path)).join('') : '<div class="muted" style="padding:0 10px 6px;font-size:11px">Right-click a folder and choose “Add to favorites”.</div>'}
+        ${st.quick.length ? `<h4 style="margin-top:14px">Quick access</h4>${st.quick.map((q) => navItem(`data-root="${escapeHtml(q.path)}" title="${escapeHtml(q.path)}"`, q.icon, q.label, st.path === q.path)).join('')}` : ''}
+        ${st.recent.length ? `<h4 style="margin-top:14px">Recent files</h4>${st.recent.slice(0, 6).map((r) => navItem(`data-recent="${escapeHtml(r.path)}" title="${escapeHtml(r.path)}"`, 'file', r.name)).join('')}` : ''}
+        <h4 style="margin-top:14px">Locations</h4>
         ${st.roots.length ? st.roots.map((r) => `
           <button class="side-item ${st.path && st.path.startsWith(r.path) ? 'on' : ''}" data-root="${escapeHtml(r.path)}">${icon(r === home ? 'home' : 'drive')}<span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r === home ? 'Home' : r.label)}</span></button>`).join('') : '<div class="muted" style="padding:6px 10px">No locations</div>'}
         ${mounts.length ? '<h4>Removable media</h4>' : ''}
         <h4 style="margin-top:14px">Banana</h4>
         <div class="muted" style="padding:0 10px;font-size:11px;line-height:1.5">Access is limited to these locations by the backend.</div>`;
       side.querySelectorAll('[data-root]').forEach((b) => b.addEventListener('click', () => go(b.dataset.root)));
+      side.querySelectorAll('[data-fav]').forEach((b) => {
+        b.addEventListener('click', () => go(b.dataset.fav));
+        // Dropping files on a favourite moves them into that folder.
+        b.addEventListener('dragover', (ev) => {
+          ev.preventDefault();
+          b.classList.add('dropzone-hot');
+        });
+        b.addEventListener('dragleave', () => b.classList.remove('dropzone-hot'));
+        b.addEventListener('drop', (ev) => {
+          ev.preventDefault();
+          b.classList.remove('dropzone-hot');
+          const paths = JSON.parse(ev.dataTransfer.getData('text/x-banana-paths') || '[]');
+          dropMove(paths, b.dataset.fav);
+        });
+      });
+      side.querySelectorAll('[data-recent]').forEach((b) => b.addEventListener('click', () => openRecent(b.dataset.recent)));
+    }
+
+    /** Opens a recently used file: its folder is shown with the file selected. */
+    async function openRecent(filePath) {
+      const dir = filePath.replace(/\/[^/]+$/, '') || '/';
+      await go(dir);
+      const entry = st.entries.find((e) => e.path === filePath);
+      if (entry) select(filePath, {});
+      else notify({ title: 'File not found', body: baseName(filePath), icon: 'file', tone: 'gold' });
     }
 
     function crumbs() {
@@ -281,8 +356,14 @@ export const app = {
       } else if (st.view === 'grid') {
         main.innerHTML = `<div class="grid-files">${items.map((e) => tile(e)).join('')}</div>`;
       } else {
-        main.innerHTML = `<table class="table"><thead><tr><th style="width:50%">Name</th><th>Modified</th><th class="num">Size</th><th>Type</th></tr></thead>
+        const th = (key, label, cls = '') => {
+          const on = st.sort.key === key;
+          const mark = on ? (st.sort.dir > 0 ? ' ▲' : ' ▼') : '';
+          return `<th class="${cls} sortable" data-sort="${key}" aria-sort="${on ? (st.sort.dir > 0 ? 'ascending' : 'descending') : 'none'}" style="${key === 'name' ? 'width:50%' : ''}">${label}${mark}</th>`;
+        };
+        main.innerHTML = `<table class="table"><thead><tr>${th('name', 'Name')}${th('mtime', 'Modified')}${th('size', 'Size', 'num')}${th('type', 'Type')}</tr></thead>
           <tbody>${items.map((e) => row(e)).join('')}</tbody></table>`;
+        main.querySelectorAll('[data-sort]').forEach((h) => h.addEventListener('click', () => setSort(h.dataset.sort)));
       }
       area.innerHTML = '';
       area.appendChild(main);
@@ -384,6 +465,7 @@ export const app = {
         { sep: true },
         { label: 'Rename…', icon: 'pencil', kbd: 'F2', disabled: sel.length !== 1, action: () => rename(single) },
         { label: 'Properties', icon: 'info', disabled: !single, action: () => setPreviewOn() },
+        { label: single && single.type === 'dir' && st.favorites.some((f) => f.path === single.path) ? 'Remove from favorites' : 'Add to favorites', icon: 'star', disabled: !single || single.type !== 'dir', action: () => toggleFavorite(single) },
         { label: 'Delete', icon: 'trash', kbd: 'Del', danger: true, action: () => remove(sel) },
       ]);
     }
@@ -420,8 +502,22 @@ export const app = {
       const entry = st.entries.find((e) => e.path === path);
       if (!entry) return;
       if (entry.type === 'dir') return go(path);
+      recordRecent(entry);
       select(path, {});
       if (!st.preview) setPreviewOn();
+    }
+
+    /** Well-known folders in the home directory that actually exist. */
+    async function loadQuickAccess(home) {
+      const known = [['Desktop', 'home'], ['Documents', 'doc'], ['Downloads', 'download'], ['Pictures', 'image'], ['Music', 'music'], ['Videos', 'film']];
+      try {
+        const res = await api.get(`/api/fs/list?path=${encodeURIComponent(home)}&hidden=0`);
+        st.quick = known
+          .map(([label, ic]) => ({ label, icon: ic, path: res.entries.find((e) => e.type === 'dir' && e.name === label)?.path }))
+          .filter((q) => q.path);
+      } catch {
+        st.quick = [];
+      }
     }
 
     function setPreviewOn() {

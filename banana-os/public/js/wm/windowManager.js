@@ -6,9 +6,8 @@
 // Apps never touch window DOM directly; they receive a small `win` handle.
 import { bus } from '../core/bus.js';
 import { icon } from '../shell/icons.js';
+import { dockReserve } from '../core/appearance.js';
 
-const MENUBAR_H = 30;
-const DOCK_RESERVE = 92;
 const SNAP_EDGE = 10;
 const MIN_W = 360;
 const MIN_H = 240;
@@ -30,12 +29,14 @@ export class WindowManager {
     window.addEventListener('keydown', (e) => this.onKey(e));
   }
 
+  /** Screen area for windows: everything except the menu bar and the dock (on any edge). */
   workArea() {
+    const r = dockReserve();
     return {
-      left: 0,
-      top: MENUBAR_H,
-      width: window.innerWidth,
-      height: window.innerHeight - MENUBAR_H - DOCK_RESERVE,
+      left: r.left,
+      top: r.top,
+      width: window.innerWidth - r.left - r.right,
+      height: window.innerHeight - r.top - r.bottom,
     };
   }
 

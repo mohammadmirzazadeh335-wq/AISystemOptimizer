@@ -1,6 +1,15 @@
 // One unified icon set: 24x24 grid, 1.8px rounded strokes, no fills.
 // Every icon in the OS is drawn from this file so the style stays consistent.
 const P = {
+  circle: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/>',
+  spade: '<path d="M12 3c-1 3.5-7 6-7 11a4 4 0 0 0 6.5 3.1L10 20h4l-1.5-2.9A4 4 0 0 0 19 14c0-5-6-7.5-7-11z"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  record: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  chrome: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><path d="M12 8.8h8.1M8.7 14.4L4.6 7.3M15.3 14.4l-4 6.9"/>',
+  restore: '<path d="M4 12a8 8 0 1 0 2.3-5.6L4 9"/><path d="M4 4v5h5"/>',
+  star2: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   gamepad: '<path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4c-1.5 0-2-1-3-2h-2c-1 1-1.5 2-3 2a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="15.5" cy="11" r=".6"/><circle cx="17.5" cy="13.5" r=".6"/>',
   store: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',

@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFsService, FsError } from './lib/fsService.js';
 import { createSystemSampler } from './lib/systemSampler.js';
+import { createTerminal } from './lib/terminal.js';
+import { createLauncher, LAUNCHERS } from './lib/launchers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -23,7 +25,12 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-export function createServer({ fsService = createFsService(), sampler = createSystemSampler() } = {}) {
+export function createServer({
+  fsService = createFsService(),
+  sampler = createSystemSampler(),
+  terminal = createTerminal({ fsService }),
+  launcher = createLauncher(),
+} = {}) {
   const sendJson = (res, status, body) => {
     const data = JSON.stringify(body);
     res.writeHead(status, {
@@ -65,6 +72,25 @@ export function createServer({ fsService = createFsService(), sampler = createSy
     '/api/fs/delete': (b) => [200, fsService.remove(b.path, { recursive: b.recursive === true })],
   };
 
+  /** Streams an audio/video file with HTTP Range support so seeking works. */
+  function streamMedia(req, res, media) {
+    const range = req.headers.range;
+    const base = { 'Content-Type': media.mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+    const m = range && /bytes=(\d*)-(\d*)/.exec(range);
+    if (!m) {
+      res.writeHead(200, { ...base, 'Content-Length': media.size });
+      return fs.createReadStream(media.path).pipe(res);
+    }
+    let start = m[1] === '' ? Math.max(0, media.size - Number(m[2])) : Number(m[1]);
+    let end = m[2] === '' || m[1] === '' ? media.size - 1 : Math.min(Number(m[2]), media.size - 1);
+    if (start > end || start >= media.size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${media.size}` }).end();
+      return undefined;
+    }
+    res.writeHead(206, { ...base, 'Content-Range': `bytes ${start}-${end}/${media.size}`, 'Content-Length': end - start + 1 });
+    return fs.createReadStream(media.path, { start, end }).pipe(res);
+  }
+
   async function handleApi(req, res, url) {
     const q = url.searchParams;
     const route = url.pathname;
@@ -92,6 +118,24 @@ export function createServer({ fsService = createFsService(), sampler = createSy
       const { path: file, mime } = fsService.imagePath(q.get('path'));
       res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store' });
       return fs.createReadStream(file).pipe(res);
+    }
+    if (isGet && route === '/api/media') {
+      return streamMedia(req, res, fsService.mediaPath(q.get('path')));
+    }
+    if (isGet && route === '/api/apps/status') {
+      return sendJson(res, 200, { apps: Object.keys(LAUNCHERS).map((id) => launcher.status(id)) });
+    }
+    if (req.method === 'POST' && route === '/api/terminal') {
+      const body = await readBody(req);
+      return sendJson(res, 200, terminal.run(body.line, body.cwd));
+    }
+    if (req.method === 'POST' && route === '/api/apps/launch') {
+      const body = await readBody(req);
+      try {
+        return sendJson(res, 200, await launcher.launch(body.id, { url: body.url }));
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.message });
+      }
     }
     if (req.method === 'POST' && POST_ROUTES[route]) {
       const body = await readBody(req);

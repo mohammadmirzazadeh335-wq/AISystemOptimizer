@@ -31,6 +31,11 @@ const saveItems = (list) => write('desktop', list);
 export function applyWallpaper() {
   const { wallpaper } = getSettings();
   const layer = document.getElementById('wallpaper-layer');
+  const custom = read('wallpaper.custom', null);
+  if (wallpaper === 'custom' && custom && custom.startsWith('data:image/')) {
+    layer.innerHTML = `<div class="wallpaper" style="animation:none;background:url('${custom}') center / cover no-repeat"></div><div class="wallpaper-grain"></div>`;
+    return;
+  }
   const w = WALLPAPERS[wallpaper] || WALLPAPERS.nebula;
   layer.innerHTML = `<div class="${w.cls}"></div><div class="wallpaper-grain"></div>`;
 }

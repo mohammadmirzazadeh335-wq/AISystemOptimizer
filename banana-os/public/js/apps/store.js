@@ -17,6 +17,11 @@ const BUILTIN = {
   settings: { category: 'Utilities', desc: 'Appearance, display, sound, network, input devices, users, security and gaming options.' },
   calc: { category: 'Utilities', desc: 'Calculator with keyboard input and operator precedence.' },
   editor: { category: 'Development', desc: 'Plain-text editor for notes and code. Documents are kept in this browser.' },
+  terminal: { category: 'Development', desc: 'Built-in command set (ls, cd, cat, df…) inside your file roots. Not a system shell: it cannot start programs.', compat: { label: 'Built-in commands · needs backend', cls: 'warn' } },
+  media: { category: 'Multimedia', desc: 'Plays audio and video files from your folders. Formats depend on the codecs of your browser.', compat: { label: 'Browser codecs · needs backend', cls: 'warn' } },
+  screenshot: { category: 'Utilities', desc: 'Captures a screen or window you choose in the browser sharing dialog and saves a PNG.', compat: { label: 'Needs screen-share permission', cls: 'warn' } },
+  recorder: { category: 'Multimedia', desc: 'Records a screen or window you share, as WebM. You download the result.', compat: { label: 'Needs screen-share permission', cls: 'warn' } },
+  chrome: { category: 'Browsers', desc: 'Starts Google Chrome or Chromium installed on this computer. Not bundled with Banana OS.', compat: { label: 'Needs Chrome or Chromium on the host', cls: 'warn' } },
 };
 
 const CATEGORIES = ['Games', 'Applications', 'Browsers', 'Multimedia', 'Development', 'Utilities', 'Android Apps'];
@@ -45,7 +50,7 @@ export const app = {
         desc: BUILTIN[a.id]?.desc || '',
         version: '0.1.0',
         size: 'Included with Banana OS',
-        compat: { label: 'Native · works now', cls: 'ok' },
+        compat: BUILTIN[a.id]?.compat || { label: 'Native · works now', cls: 'ok' },
         installed: installed.includes(a.id),
         protected: PROTECTED_APPS.includes(a.id),
       }));

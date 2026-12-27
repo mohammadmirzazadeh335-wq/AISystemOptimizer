@@ -1,0 +1,87 @@
+/* Appearance overrides driven by the settings in core/appearance.js:
+   light mode, dock position, dock/icon/text size, and no-animation mode. */
+
+/* ---------- Light mode ---------- */
+html.light {
+  --bg-0: #eef0f5; --bg-1: #ffffff; --graphite: #e4e5ec; --graphite-2: #d6d8e2;
+  --line: rgba(20, 20, 35, 0.09); --line-strong: rgba(20, 20, 35, 0.17);
+  --text: #15151d; --text-2: #4b4b5a; --text-3: #7d7d8c;
+  --glass: rgba(255, 255, 255, 0.72); --glass-strong: rgba(255, 255, 255, 0.92);
+  --shadow: 0 18px 50px rgba(30, 30, 60, 0.22);
+  color-scheme: light;
+}
+html.light body { background: #eef0f5; }
+html.light #menubar { background: rgba(255, 255, 255, 0.6); color: var(--text); }
+html.light #dock { background: rgba(255, 255, 255, 0.6); }
+html.light .mb-item, html.light .mb-battery { color: var(--text); }
+html.light .desk-icon span.label { color: var(--text); text-shadow: 0 1px 2px rgba(255,255,255,.8); }
+html.light .win { background: rgba(255, 255, 255, 0.9); color: var(--text); }
+html.light .win-titlebar { background: rgba(0, 0, 0, 0.03); }
+html.light .field, html.light .btn { color: var(--text); }
+html.light .btn { background: rgba(0, 0, 0, 0.04); }
+html.light .btn.primary { color: #111; }
+html.light .app-sidebar, html.light .gv-side, html.light .term { background: rgba(0,0,0,0.03); }
+html.light .term { color: var(--text); }
+html.light .term-row { color: #2a2a36; }
+html.light .panel { background: rgba(255,255,255,.92); color: var(--text); }
+html.light .notif-item, html.light .cc-tile { color: var(--text); }
+html.light .c4 { background: linear-gradient(180deg, #2b5fe0, #1d45b3); }
+html.light .chess-board { border-color: rgba(0,0,0,.25); }
+
+/* ---------- Dock position ---------- */
+html[data-dock="left"] #dock,
+html[data-dock="right"] #dock {
+  bottom: auto; top: 50%; left: auto; right: auto;
+  transform: translateY(-50%);
+  flex-direction: column; align-items: center; padding: 12px 8px; max-width: none;
+  max-height: calc(100vh - var(--menubar-h) - 20px); overflow: visible;
+}
+html[data-dock="left"] #dock { left: 12px; }
+html[data-dock="right"] #dock { right: 12px; }
+html[data-dock="left"] .dock-item .tip,
+html[data-dock="right"] .dock-item .tip {
+  top: 50%; bottom: auto; left: auto; right: auto; transform: translate(0, -50%);
+}
+html[data-dock="left"] .dock-item:hover .tip { transform: translate(0, -50%); left: calc(100% + 10px); }
+html[data-dock="right"] .dock-item:hover .tip { transform: translate(0, -50%); right: calc(100% + 10px); }
+html[data-dock="left"] .dock-item .tip { left: calc(100% + 10px); }
+html[data-dock="right"] .dock-item .tip { right: calc(100% + 10px); }
+html[data-dock="left"] .dock-sep, html[data-dock="right"] .dock-sep { width: 44px; height: 1px; margin: 4px 0; }
+html[data-dock="left"] .dock-item, html[data-dock="right"] .dock-item { flex-direction: row; }
+html[data-dock="left"] .dock-item .run, html[data-dock="right"] .dock-item .run { margin: 0 4px 0 0; }
+
+/* ---------- Dock and icon size (zoom keeps the layout and hit-testing correct) ---------- */
+#dock { zoom: var(--dock-zoom, 1); }
+.desk-icon { zoom: var(--icon-zoom, 1); }
+html[data-dock="left"] .desktop-icons { left: calc(96px + 24px); }
+html[data-dock="right"] .desktop-icons { right: calc(96px + 24px); }
+html[data-dock="left"] .desktop-icons, html[data-dock="right"] .desktop-icons { bottom: 16px; }
+
+/* ---------- Text size inside windows ---------- */
+.win-body { zoom: var(--ui-zoom, 1); }
+
+/* ---------- No window animations ---------- */
+html.no-anim .win, html.no-anim .panel, html.no-anim .ctx, html.no-anim .toast { animation: none !important; transition: none !important; }
+html.no-anim .win.snapping { transition: none !important; }
+
+/* ---------- Segmented controls and theme cards (Settings + Control Center) ---------- */
+.seg { display: inline-flex; padding: 3px; border-radius: 11px; background: rgba(0,0,0,.3); border: 1px solid var(--line); gap: 2px; }
+.seg button { border: 0; background: none; color: var(--text-2); padding: 6px 12px; border-radius: 8px; font-size: 12px; transition: background .2s, color .2s; }
+.seg button:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.seg button.on { background: linear-gradient(135deg, var(--banana), var(--gold)); color: #111; font-weight: 600; }
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.theme-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 10px; border-radius: var(--radius); background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--text); transition: border-color .2s, box-shadow .2s, transform .15s var(--ease); }
+.theme-card:hover { transform: translateY(-1px); border-color: var(--line-strong); }
+.theme-card.on { border-color: var(--banana); box-shadow: 0 0 0 1px var(--banana), 0 0 18px rgba(255,225,53,.2); }
+.theme-swatch { height: 56px; border-radius: 10px; display: block; border: 1px solid var(--line); }
+.theme-card .t1 { font-weight: 600; font-size: 13px; }
+.theme-card .t2 { font-size: 11px; color: var(--text-3); line-height: 1.4; }
+.theme-saved { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.theme-saved-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid var(--line); }
+.theme-saved-item .t1 { font-size: 13px; }
+
+/* Toolbar buttons keep their own width. Without this, a narrow window squeezes
+   Rename/Delete and their labels draw over each other. Rows wrap instead. */
+.app-toolbar > .btn,
+.app-toolbar label.checkbox { flex: none; white-space: nowrap; }
+.app-toolbar { row-gap: 6px; }

@@ -13,18 +13,18 @@ import { prompt, confirm } from '../shell/dialog.js';
 import { notify } from '../core/notify.js';
 import { WALLPAPERS } from '../core/wallpapers.js';
 import { MODES } from './performance.js';
+import { ACCENTS, DOCK_SIZES, ICON_SIZES, FONT_FAMILIES, THEME_PRESETS, APPEARANCE_KEYS, customThemes } from '../core/appearance.js';
+import { getInstalled } from './installed.js';
+import { APPS } from './registry.js';
 
-const ACCENTS = [
-  { id: 'banana', label: 'Banana', color: '#ffe135' },
-  { id: 'gold', label: 'Gold', color: '#ffd36b' },
-  { id: 'purple', label: 'Neon purple', color: '#b26bff' },
-  { id: 'mint', label: 'Mint', color: '#8af5c4' },
-];
+const ACCENT_LIST = Object.entries(ACCENTS).map(([id, a]) => ({ id, label: a.label, color: a.main }));
 
 const VERSION = '0.1.0';
 
 const SECTIONS = [
   ['appearance', 'Appearance', 'palette'],
+  ['desktop', 'Desktop & Dock', 'display'],
+  ['startup', 'Startup Apps', 'play'],
   ['display', 'Display', 'display'],
   ['sound', 'Sound', 'volume'],
   ['network', 'Network', 'network'],
@@ -48,6 +48,10 @@ const row = (title, desc, ctrl = '') => `
 const toggle = (key, checked) => `<label class="switch"><input type="checkbox" data-toggle="${key}" ${checked ? 'checked' : ''}><span></span></label>`;
 const pill = (text, cls = 'off') => `<span class="chip ${cls}">${escapeHtml(text)}</span>`;
 const group = (title, body) => `<h3 class="h2" style="margin-top:18px">${title}</h3>${body}`;
+
+function matchesTheme(s, values) {
+  return Object.entries(values).every(([k, v]) => s[k] === v);
+}
 
 export const app = {
   id: 'settings',
@@ -91,11 +95,43 @@ export const app = {
     const sections = {
       appearance() {
         const s = getSettings();
-        return `<div class="h1">Appearance</div><p class="muted">Accent colour and wallpaper for the whole shell.</p>
-          ${group('Accent colour', `<div class="swatches">${ACCENTS.map((a) => `<button class="swatch ${s.accent === a.id ? 'on' : ''}" data-accent="${a.id}" title="${a.label}" style="background:${a.color}" aria-label="${a.label}"></button>`).join('')}</div>`)}
+        const seg = (key, options, current) => `<div class="seg" role="group">${Object.entries(options).map(([v, o]) => `<button class="${current === v ? 'on' : ''}" data-set="${key}" data-val="${v}">${escapeHtml(o.label)}</button>`).join('')}</div>`;
+        const presetCards = THEME_PRESETS.map((t) => `
+          <button class="theme-card ${matchesTheme(s, t.values) ? 'on' : ''}" data-theme="${t.id}">
+            <span class="theme-swatch" style="background:linear-gradient(135deg, ${t.swatch[0]} 50%, ${t.swatch[1]} 50%)"></span>
+            <span class="t1">${escapeHtml(t.name)}</span><span class="t2">${escapeHtml(t.desc)}</span></button>`).join('');
+        const saved = customThemes();
+        return `<div class="h1">Appearance</div><p class="muted">Colours, mode and wallpaper for the whole shell. Changes are saved and stay after a restart.</p>
+          ${group('Theme manager', `<div class="theme-grid">${presetCards}</div>
+            ${saved.length ? `<div class="theme-saved">${saved.map((t) => `<div class="theme-saved-item"><span class="t1">${escapeHtml(t.name)}</span><span class="grow"></span><button class="btn small" data-theme-custom="${t.id}">Apply</button><button class="btn small ghost" data-theme-del="${t.id}" aria-label="Delete theme">${icon('trash')}</button></div>`).join('')}</div>` : ''}
+            <div class="row" style="margin-top:10px"><button class="btn small" id="se-theme-save">${icon('save')}Save current look as theme</button></div>`)}
+          ${group('Mode', `${row('Colour mode', 'Dark is the Banana OS look. Light keeps the same accents on a bright surface.', seg('mode', { dark: { label: 'Dark' }, light: { label: 'Light' } }, s.mode))}`)}
+          ${group('Accent colour', `<div class="swatches">${ACCENT_LIST.map((a) => `<button class="swatch ${s.accent === a.id ? 'on' : ''}" data-accent="${a.id}" title="${a.label}" style="background:${a.color}" aria-label="${a.label}"></button>`).join('')}</div>`)}
           ${group('Wallpaper', `<div class="row" style="flex-wrap:wrap;gap:12px">${Object.entries(WALLPAPERS).map(([k, w]) => `
-            <button class="wp-thumb ${s.wallpaper === k ? 'on' : ''}" data-wp="${k}" title="${w.label}"><div class="${w.cls}" style="position:absolute;inset:0;animation:none"></div><span style="position:absolute;left:6px;bottom:4px;font-size:11px;background:rgba(0,0,0,.5);padding:1px 6px;border-radius:6px">${w.label}</span></button>`).join('')}</div>`)}
-          ${group('Effects', row('Reduce visual effects', 'Turns off blur, glow and most animations. Recommended for older computers.', toggle('reduceFx', s.reduceFx)))}`;
+            <button class="wp-thumb ${s.wallpaper === k ? 'on' : ''}" data-wp="${k}" title="${w.label}"><div class="${w.cls}" style="position:absolute;inset:0;animation:none"></div><span style="position:absolute;left:6px;bottom:4px;font-size:11px;background:rgba(0,0,0,.5);padding:1px 6px;border-radius:6px">${w.label}</span></button>`).join('')}
+            ${read('wallpaper.custom', null) ? `<button class="wp-thumb ${s.wallpaper === 'custom' ? 'on' : ''}" data-wp="custom" title="Your picture"><div style="position:absolute;inset:0;background:url('${read('wallpaper.custom', '')}') center/cover"></div><span style="position:absolute;left:6px;bottom:4px;font-size:11px;background:rgba(0,0,0,.5);padding:1px 6px;border-radius:6px">Yours</span></button>` : ''}
+          </div>
+          <div class="row" style="margin-top:12px;gap:8px"><button class="btn small" id="se-wp-pick">${icon('image')}Choose a picture…</button>${read('wallpaper.custom', null) ? '<button class="btn small ghost" id="se-wp-clear">Remove my picture</button>' : ''}<span class="muted small">PNG, JPEG or WebP up to 2 MB. Stored in this browser.</span></div>`)}
+          ${group('Effects', `${row('Reduce visual effects', 'Turns off blur, glow and most animations. Recommended for older computers.', toggle('reduceFx', s.reduceFx))}
+            ${row('Window animations', 'Opening and closing animations for windows and menus.', toggle('windowAnimations', s.windowAnimations !== false))}`)}`;
+      },
+      desktop() {
+        const s = getSettings();
+        const seg = (key, options, current) => `<div class="seg" role="group">${Object.entries(options).map(([v, o]) => `<button class="${current === v ? 'on' : ''}" data-set="${key}" data-val="${v}">${escapeHtml(o.label)}</button>`).join('')}</div>`;
+        return `<div class="h1">Desktop &amp; Dock</div><p class="muted">Where the dock sits, how big things are, and the font. Every change is saved.</p>
+          ${group('Dock', `${row('Position', 'The dock can sit at the bottom, or along the left or right edge.', seg('dockPosition', { bottom: { label: 'Bottom' }, left: { label: 'Left' }, right: { label: 'Right' } }, s.dockPosition))}
+            ${row('Dock size', 'Scales the dock icons.', seg('dockSize', DOCK_SIZES, s.dockSize))}`)}
+          ${group('Desktop', `${row('Desktop icon size', 'Scales the icons on the desktop.', seg('iconSize', ICON_SIZES, s.iconSize))}`)}
+          ${group('Text', `${row('Text size in windows', 'Makes text larger or smaller inside app windows. The window frame and menus keep their size.', `<div style="display:flex;gap:10px;align-items:center;width:260px"><input type="range" min="90" max="120" step="5" value="${s.fontScale}" data-range="fontScale" aria-label="Text size"/><output style="min-width:44px">${s.fontScale}%</output></div>`)}
+            ${row('Font', 'The typeface used across the shell.', `<select class="field" data-select="fontFamily" aria-label="Font">${Object.entries(FONT_FAMILIES).map(([k, f]) => `<option value="${k}" ${s.fontFamily === k ? 'selected' : ''}>${escapeHtml(f.label)}</option>`).join('')}</select>`)}`)}
+          ${group('Reset', row('Restore appearance defaults', 'Sets accent, mode, dock, icons, text and effects back to the Banana defaults. Your wallpaper picture is kept.', '<button class="btn small danger" id="se-reset-look">Restore defaults</button>'))}`;
+      },
+      startup() {
+        const s = getSettings();
+        const apps = getInstalled().filter((id) => APPS[id]);
+        const chosen = s.startupApps || [];
+        return `<div class="h1">Startup Apps</div><p class="muted">Apps that open automatically after you sign in. Only installed apps can be chosen.</p>
+          ${group('Open at sign-in', apps.map((id) => row(escapeHtml(APPS[id].name), id === 'store' ? 'Banana Store' : '', `<label class="switch"><input type="checkbox" data-startup="${id}" ${chosen.includes(id) ? 'checked' : ''}><span></span></label>`)).join('') || row('No installed apps', 'Install apps from the Banana Store first.'))}`;
       },
       display() {
         const s = getSettings();
@@ -253,6 +289,40 @@ export const app = {
     function bindSection() {
       bindCommon();
       content.querySelectorAll('[data-accent]').forEach((b) => b.addEventListener('click', () => setSetting('accent', b.dataset.accent)));
+      content.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => setSetting(b.dataset.set, b.dataset.val)));
+      content.querySelectorAll('[data-select]').forEach((el) => el.addEventListener('change', () => setSetting(el.dataset.select, el.value)));
+      content.querySelectorAll('[data-startup]').forEach((el) => el.addEventListener('change', () => {
+        const cur = getSettings().startupApps || [];
+        const next = el.checked ? [...new Set([...cur, el.dataset.startup])] : cur.filter((x) => x !== el.dataset.startup);
+        setSetting('startupApps', next);
+      }));
+      content.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(THEME_PRESETS.find((t) => t.id === b.dataset.theme)?.values)));
+      content.querySelectorAll('[data-theme-custom]').forEach((b) => b.addEventListener('click', () => applyTheme(customThemes().find((t) => t.id === b.dataset.themeCustom)?.values)));
+      content.querySelectorAll('[data-theme-del]').forEach((b) => b.addEventListener('click', () => {
+        write('themes.custom', customThemes().filter((t) => t.id !== b.dataset.themeDel));
+        renderAll();
+      }));
+      content.querySelector('#se-theme-save')?.addEventListener('click', async () => {
+        const name = await prompt({ title: 'Save theme', placeholder: 'Theme name', confirmLabel: 'Save' });
+        if (!name || !name.trim()) return;
+        const s = getSettings();
+        const values = Object.fromEntries(APPEARANCE_KEYS.map((k) => [k, s[k]]));
+        write('themes.custom', [...customThemes(), { id: `t_${Date.now().toString(36)}`, name: name.trim().slice(0, 40), values }]);
+        notify({ title: 'Theme saved', body: name.trim(), icon: 'palette' });
+        renderAll();
+      });
+      content.querySelector('#se-wp-pick')?.addEventListener('click', pickWallpaper);
+      content.querySelector('#se-wp-clear')?.addEventListener('click', () => {
+        write('wallpaper.custom', null);
+        if (getSettings().wallpaper === 'custom') setSetting('wallpaper', 'nebula');
+        renderAll();
+      });
+      content.querySelector('#se-reset-look')?.addEventListener('click', async () => {
+        if (!(await confirm({ title: 'Restore defaults?', message: 'The accent, mode, dock, icon size, text size and effects return to their defaults.', confirmLabel: 'Restore' }))) return;
+        const defaults = { mode: 'dark', accent: 'banana', wallpaper: 'nebula', dockPosition: 'bottom', dockSize: 'medium', iconSize: 'medium', fontScale: 100, fontFamily: 'system', windowAnimations: true, reduceFx: false };
+        write('settings', { ...getSettings(), ...defaults });
+        renderAll();
+      });
       content.querySelectorAll('[data-wp]').forEach((b) => b.addEventListener('click', () => setSetting('wallpaper', b.dataset.wp)));
       content.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setSetting('performanceMode', b.dataset.mode)));
       content.querySelector('#se-vol')?.addEventListener('change', (e) => tone(Number(e.target.value)));
@@ -298,6 +368,35 @@ export const app = {
       });
     }
 
+    function applyTheme(values) {
+      if (!values) return;
+      write('settings', { ...getSettings(), ...values });
+      notify({ title: 'Theme applied', body: 'The look has been updated.', icon: 'palette' });
+    }
+
+    /** Reads an image chosen by the user and stores it as the custom wallpaper. */
+    function pickWallpaper() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+          notify({ title: 'Picture too large', body: 'Choose an image up to 2 MB.', icon: 'image', tone: 'gold' });
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          write('wallpaper.custom', String(reader.result));
+          setSetting('wallpaper', 'custom');
+          notify({ title: 'Wallpaper set', body: file.name, icon: 'image' });
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    }
+
     function tone(volume) {
       try {
         const ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -325,7 +424,7 @@ export const app = {
     title('Settings');
     disposers.push(bus.on('store:settings', () => {
       // Only re-render sections that display current settings values.
-      if (['appearance', 'display', 'sound', 'power', 'gaming'].includes(section)) renderAll();
+      if (['appearance', 'desktop', 'startup', 'display', 'sound', 'power', 'gaming'].includes(section)) renderAll();
     }));
     renderAll();
     return {

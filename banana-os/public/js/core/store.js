@@ -14,6 +14,14 @@ export const DEFAULT_SETTINGS = {
   showFps: false,
   dnd: false,                 // do not disturb: notifications are stored but not shown as toasts
   autoLaunchGame: false,
+  mode: 'dark',               // dark | light
+  dockPosition: 'bottom',     // bottom | left | right
+  dockSize: 'medium',         // small | medium | large
+  iconSize: 'medium',         // small | medium | large (desktop icons)
+  fontScale: 100,             // % text size inside windows (90-120)
+  fontFamily: 'system',       // system | rounded | mono
+  windowAnimations: true,
+  startupApps: [],           // app ids opened at sign-in
 };
 
 export function read(key, fallback) {

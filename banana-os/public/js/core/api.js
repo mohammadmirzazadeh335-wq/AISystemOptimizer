@@ -36,6 +36,7 @@ export const api = {
   post: (path, body) => request('POST', path, body || {}),
   /** Absolute-path URL for images served by the backend. */
   rawUrl: (path) => `/api/fs/raw?path=${encodeURIComponent(path)}`,
+  mediaUrl: (p) => `/api/media?path=${encodeURIComponent(p)}`,
 };
 
 /** Checks the backend and broadcasts changes of connection state. */

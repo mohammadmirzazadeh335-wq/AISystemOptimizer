@@ -26,7 +26,7 @@ export const app = {
   singleton: true,
   mount(ctx) {
     const { body, title, win } = ctx;
-    const hist = { cpu: [], mem: [], gpu: [], disk: [], net: [] };
+    const hist = { cpu: [], mem: [], gpu: [], disk: [], net: [], fps: [] };
     let sys = null;
     let timer = null;
     let fps = 0;
@@ -88,10 +88,10 @@ export const app = {
       g.stroke();
     };
 
-    function metric(id, label, value, sub, chartKey, chartMax = 100) {
+    function metric(id, label, value, sub, chartKey, chartMax = 100, live = '') {
       return `<div class="metric">
         <div class="lbl">${label}</div>
-        <div class="val">${value}${sub ? `<small>${sub}</small>` : ''}</div>
+        <div class="val"><span ${live ? `data-live="${live}"` : ''}>${value}</span>${sub ? `<small>${sub}</small>` : ''}</div>
         ${chartKey ? `<canvas id="${id}" data-chart="${chartKey}" data-max="${chartMax}"></canvas>` : ''}
       </div>`;
     }
@@ -100,7 +100,7 @@ export const app = {
       const el = body.querySelector('#pc-grid');
       if (!backend.online || !sys) {
         el.innerHTML = `<div class="notice err" style="grid-column:1/-1">${backend.online ? 'Waiting for the first sample…' : 'Metrics need the Banana OS backend. Start it with <code>npm start</code>; this page reconnects automatically.'}</div>
-          ${metric('', 'Shell FPS', fps ? `${fps}` : 'N/A', fps ? ' fps' : '')}`;
+          ${metric('', 'Shell FPS', fps ? `${fps}` : 'N/A', fps ? ' fps' : '', null, 100, 'fps')}`;
         return;
       }
       const diskPct = sys.disk?.total ? (sys.disk.used / sys.disk.total) * 100 : null;
@@ -111,8 +111,8 @@ export const app = {
         metric('', 'GPU temperature', sys.gpu ? celsius(sys.gpu.temperature) : 'N/A', ''),
         metric('', 'CPU temperature', celsius(sys.cpu.temperature), sys.cpu.temperature == null ? ' not exposed' : ''),
         metric('c-disk', 'Disk usage', diskPct == null ? 'N/A' : percent(diskPct, 0), sys.disk ? ` ${bytes(sys.disk.used)} of ${bytes(sys.disk.total)}` : '', 'disk'),
-        metric('c-net', 'Network', sys.network ? `↓ ${rate(sys.network.rxRate)}` : 'N/A', sys.network ? ` ↑ ${rate(sys.network.txRate)}` : '', null),
-        metric('', 'Shell FPS', fps ? `${fps}` : 'N/A', fps ? ' fps' : '', null),
+        metric('c-net', 'Network', sys.network ? `↓ ${rate(sys.network.rxRate)}` : 'N/A', sys.network ? ` ↑ ${rate(sys.network.txRate)}` : '', 'net', 0),
+        metric('c-fps', 'Shell FPS', fps ? `${fps}` : 'N/A', fps ? ' fps' : '', 'fps', 120, 'fps'),
         metric('', 'Uptime', duration(sys.uptimeSeconds), ` · load ${sys.loadAverage.map((n) => n.toFixed(2)).join(' ')}`, null),
         metric('', 'CPU', `${sys.cpu.cores} cores`, `<div class="muted" style="font-size:11px;margin-top:4px">${escapeHtml(sys.cpu.model)}</div>`, null),
         metric('', 'System', escapeHtml(sys.hostname), `<div class="muted" style="font-size:11px;margin-top:4px">${escapeHtml(sys.platform)} ${escapeHtml(sys.arch)} · ${escapeHtml(sys.release)}</div>`, null),
@@ -126,6 +126,8 @@ export const app = {
       spark('c-mem', hist.mem);
       spark('c-gpu', hist.gpu);
       spark('c-disk', hist.disk);
+      spark('c-net', hist.net, Math.max(1, ...hist.net) * 1.2);
+      spark('c-fps', hist.fps, 120);
     }
 
     function push(arr, v) {
@@ -147,6 +149,8 @@ export const app = {
         push(hist.mem, sys.memory.total ? (sys.memory.used / sys.memory.total) * 100 : null);
         push(hist.gpu, sys.gpu?.usage ?? null);
         push(hist.disk, sys.disk?.total ? (sys.disk.used / sys.disk.total) * 100 : null);
+        push(hist.net, sys.network ? sys.network.rxRate + sys.network.txRate : null);
+        push(hist.fps, fps || null);
         renderGrid();
       } catch {
         sys = null;
@@ -184,8 +188,14 @@ export const app = {
     renderModes();
     schedule();
     poll();
+    // The FPS number is updated in place once a second; the grid itself is rebuilt
+    // only when new metrics arrive, so the canvases are not recreated every frame.
     const fpsTimer = setInterval(() => {
-      if (!win.minimized && body.isConnected && sys) renderGrid();
+      if (win.minimized || !body.isConnected) return;
+      const el = body.querySelector('[data-live="fps"]');
+      if (el) el.textContent = fps ? `${fps}` : 'N/A';
+      push(hist.fps, fps || null);
+      if (sys) spark('c-fps', hist.fps, 120);
     }, 1000);
 
     return {

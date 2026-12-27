@@ -56,7 +56,6 @@ export const app = {
                 <div class="muted" style="margin-top:8px;font-size:11px">${escapeHtml(g.controls)}</div>
               </article>`).join('')}
           </div>
-          <div class="notice" style="margin-top:16px">Coming to Banana Arcade: <b>Chess</b> and <b>Solitaire</b>. They are not included in this build.</div>
         </div>`;
       body.querySelectorAll('[data-play]').forEach((b) =>
         b.addEventListener('click', () => play(b.dataset.play, b.dataset.mode)),

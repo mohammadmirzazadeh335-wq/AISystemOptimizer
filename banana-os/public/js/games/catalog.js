@@ -1,5 +1,6 @@
 // Catalogue of built-in arcade games. Shared by Banana Arcade and Game Center.
 import { mountSnake, mount2048, mountTicTacToe, mountMinesweeper, mountSudoku, mountPong } from './views.js';
+import { mountChess, mountConnect4, mountSolitaire } from './boardViews.js';
 
 export const ARCADE_GAMES = [
   {
@@ -43,6 +44,27 @@ export const ARCADE_GAMES = [
     desc: 'Fill every row, column and 3×3 box with 1 to 9. A new puzzle every time.',
     controls: 'Click + 1–9 · arrows · D-pad + A',
     mount: (body) => mountSudoku(body),
+  },
+  {
+    id: 'chess', name: 'Chess', icon: 'chess', tone: 'graphite', category: 'Strategy',
+    modes: [{ id: 'ai', label: 'vs Computer' }, { id: '2p', label: '2 Players' }],
+    desc: 'Full rules: castling, en passant, promotion, check, checkmate, stalemate and the fifty-move rule.',
+    controls: 'Mouse · arrows + Enter · D-pad + A',
+    mount: (body, mode) => mountChess(body, mode),
+  },
+  {
+    id: 'connect4', name: 'Connect Four', icon: 'circle', tone: 'banana', category: 'Strategy',
+    modes: [{ id: 'ai', label: 'vs Computer' }, { id: '2p', label: '2 Players' }],
+    desc: 'Drop discs into seven columns. Get four in a row horizontally, vertically or diagonally before your opponent does.',
+    controls: 'Click · ← → + Enter · D-pad + A',
+    mount: (body, mode) => mountConnect4(body, mode),
+  },
+  {
+    id: 'solitaire', name: 'Solitaire', icon: 'spade', tone: 'purple', category: 'Cards',
+    modes: [{ id: '1p', label: 'Klondike' }],
+    desc: 'Classic Klondike. Build the tableau in alternating colours and send each suit up to its foundation. Undo is unlimited.',
+    controls: 'Click · double-click to auto-play · D-pad + A',
+    mount: (body) => mountSolitaire(body),
   },
 ];
 

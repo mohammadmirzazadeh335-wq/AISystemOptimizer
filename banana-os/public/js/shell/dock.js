@@ -58,24 +58,29 @@ export function initDock({ launch, wm, closeApp, uninstallApp }) {
   bus.on('wm:change', updateRunning);
   render();
 
-  // Magnification.
+  // Magnification follows the pointer along the dock's axis: horizontal for a
+  // bottom dock, vertical for a dock on the left or right edge.
   const items = () => [...dock.querySelectorAll('.dock-item')];
-  const applyMag = (x) => {
+  const vertical = () => document.documentElement.dataset.dock !== 'bottom';
+  const applyMag = (e) => {
     const mode = getSettings().performanceMode;
-    if (!getSettings().reduceFx && (mode === 'balanced' || mode === 'max')) {
-      items().forEach((el) => {
-        const r = el.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const d = Math.min(Math.abs(x - cx), RADIUS);
-        const s = 1 + (MAX_SCALE - 1) * Math.cos((d / RADIUS) * (Math.PI / 2));
-        el.querySelector('.tile').style.transform = `scale(${s.toFixed(3)}) translateY(${-(s - 1) * 6}px)`;
-      });
-    }
+    if (getSettings().reduceFx || !(mode === 'balanced' || mode === 'max')) return;
+    const pointer = vertical() ? e.clientY : e.clientX;
+    items().forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const centre = vertical() ? r.top + r.height / 2 : r.left + r.width / 2;
+      const d = Math.min(Math.abs(pointer - centre), RADIUS);
+      const s = 1 + (MAX_SCALE - 1) * Math.cos((d / RADIUS) * (Math.PI / 2));
+      const shift = -(s - 1) * 6;
+      el.querySelector('.tile').style.transform = vertical()
+        ? `scale(${s.toFixed(3)}) translateX(${shift}px)`
+        : `scale(${s.toFixed(3)}) translateY(${shift}px)`;
+    });
   };
   const reset = () => items().forEach((el) => {
     el.querySelector('.tile').style.transform = '';
   });
-  dock.addEventListener('pointermove', (e) => applyMag(e.clientX));
+  dock.addEventListener('pointermove', applyMag);
   dock.addEventListener('pointerleave', reset);
   dock.addEventListener('keydown', (e) => {
     const list = items();

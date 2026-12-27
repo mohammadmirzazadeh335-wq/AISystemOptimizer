@@ -86,10 +86,19 @@ export const app = {
       game.launch();
     }
 
+    const favorites = () => read('games.favorites', []);
+    function toggleFavorite(key) {
+      const cur = favorites();
+      write('games.favorites', cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]);
+      renderContent();
+    }
+
     function card(g) {
+      const fav = favorites().includes(g.key);
       return `
         <article class="card hoverable game-card">
-          <div class="cover tone-${g.tone}">${icon(g.icon, 'icon')}<span class="cover-label">${escapeHtml(g.category)}</span></div>
+          <div class="cover tone-${g.tone}">${icon(g.icon, 'icon')}<span class="cover-label">${escapeHtml(g.category)}</span>
+            <button class="fav-toggle ${fav ? 'on' : ''}" data-fav="${escapeHtml(g.key)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favorites' : 'Add to favorites'}" title="${fav ? 'Remove from favorites' : 'Add to favorites'}">${icon('star')}</button></div>
           <h4>${escapeHtml(g.title)}</h4>
           <p>${escapeHtml(g.desc)}</p>
           <div class="foot">
@@ -123,8 +132,10 @@ export const app = {
       const games = allGames().filter((g) => !q || g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q));
       const cats = [...new Set(games.map((g) => g.category))];
       const rec = recent().map((k) => allGames().find((g) => g.key === k)).filter(Boolean).slice(0, 4);
+      const favs = q ? [] : favorites().map((k) => allGames().find((g) => g.key === k)).filter(Boolean);
       return `
         ${renderHardware()}
+        ${favs.length ? `<div class="h2">Favorites</div><div class="grid-cards" style="margin-bottom:18px">${favs.map(card).join('')}</div>` : ''}
         ${!q && rec.length ? `<div class="h2">Recently played</div><div class="grid-cards" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-bottom:18px">${rec.map(card).join('')}</div>` : ''}
         ${cats.length ? cats.map((c) => `<div class="h2">${escapeHtml(c)}</div><div class="grid-cards" style="margin-bottom:18px">${games.filter((g) => g.category === c).map(card).join('')}</div>`).join('') : '<div class="empty">' + icon('search') + '<span>No games match your search.</span></div>'}`;
     }
@@ -227,6 +238,10 @@ export const app = {
           if (game) launch(game);
         });
       });
+      el.querySelectorAll('[data-fav]').forEach((b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavorite(b.dataset.fav);
+      }));
       // Right-click on a custom game: remove it.
       el.querySelectorAll('[data-play^="custom:"]').forEach((b) => {
         b.closest('.card')?.addEventListener('contextmenu', (e) => {

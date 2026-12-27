@@ -8,6 +8,7 @@ import { getBattery } from './menubar.js';
 import { status as backend } from '../core/api.js';
 import { escapeHtml } from '../core/format.js';
 import { connectedPads } from '../core/inputs.js';
+import { MODES } from '../apps/performance.js';
 
 const panel = document.getElementById('panel');
 let openKind = null;
@@ -66,12 +67,15 @@ function controlHtml() {
     { id: 'bt', on: false, icon: 'bluetooth', t1: 'Bluetooth', t2: navigator.bluetooth ? 'Available in browser' : 'Not exposed by this browser' },
     { id: 'gaming', on: s.performanceMode === 'gaming', icon: 'gamepad', t1: 'Gaming Mode', t2: s.performanceMode === 'gaming' ? 'On · effects paused' : 'Off' },
     { id: 'dnd', on: s.dnd, icon: 'bell', t1: 'Do Not Disturb', t2: s.dnd ? 'Notifications silenced' : 'Off' },
+    { id: 'mode', on: s.mode === 'light', icon: 'sun', t1: 'Light mode', t2: s.mode === 'light' ? 'On' : 'Off · dark' },
   ];
   return `
     <h3>Quick settings</h3>
     <div class="cc-grid">
       ${tiles.map((t) => `<button class="cc-tile ${t.on ? 'on' : ''}" data-tile="${t.id}">${icon(t.icon)}<span style="min-width:0"><div class="t1">${t.t1}</div><div class="t2">${escapeHtml(t.t2)}</div></span></button>`).join('')}
     </div>
+    <h3 style="margin-top:16px">Power mode</h3>
+    <div class="seg" role="group" aria-label="Power mode" style="width:100%">${MODES.map((m) => `<button class="${s.performanceMode === m.id ? 'on' : ''}" data-power="${m.id}" title="${m.name}">${escapeHtml(m.name.split(' ')[0])}</button>`).join('')}</div>
     <h3 style="margin-top:16px">Output</h3>
     <div class="cc-slider">${icon('volume')}<input type="range" min="0" max="100" value="${s.volume}" data-range="volume" aria-label="Volume" /><output>${s.volume}%</output></div>
     <div class="cc-slider">${icon('sun')}<input type="range" min="40" max="100" value="${s.brightness}" data-range="brightness" aria-label="Brightness" /><output>${s.brightness}%</output></div>
@@ -107,6 +111,10 @@ function render() {
   if (openKind === 'control') {
     panel.innerHTML = controlHtml();
     panel.querySelectorAll('[data-tile]').forEach((b) => b.addEventListener('click', () => tile(b.dataset.tile)));
+    panel.querySelectorAll('[data-power]').forEach((b) => b.addEventListener('click', () => {
+      setSetting('performanceMode', b.dataset.power);
+      render();
+    }));
     panel.querySelectorAll('[data-range]').forEach((r) => {
       r.addEventListener('input', () => {
         r.nextElementSibling.textContent = `${r.value}%`;
@@ -137,6 +145,7 @@ function tile(id) {
   const s = getSettings();
   if (id === 'gaming') setSetting('performanceMode', s.performanceMode === 'gaming' ? 'balanced' : 'gaming');
   if (id === 'dnd') setSetting('dnd', !s.dnd);
+  if (id === 'mode') setSetting('mode', s.mode === 'light' ? 'dark' : 'light');
   if (id === 'wifi' || id === 'bt') bus.emit('shell:open-settings', { section: id === 'wifi' ? 'network' : 'bluetooth' });
   render();
 }

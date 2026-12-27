@@ -13,6 +13,22 @@ export class FsError extends Error {
   }
 }
 
+export const MEDIA_TYPES = {
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg; codecs=opus',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
+};
+
 export const IMAGE_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -239,6 +255,15 @@ export function createFsService({ roots = detectRoots() } = {}) {
       } finally {
         fs.closeSync(fd);
       }
+    },
+
+    /** Real path, MIME type and size of an audio or video file for the media player. */
+    mediaPath(input) {
+      const real = resolveExisting(input);
+      const mime = MEDIA_TYPES[path.extname(real).toLowerCase()];
+      const st = fs.statSync(real);
+      if (!mime || st.isDirectory()) throw new FsError(415, 'not an audio or video file');
+      return { path: real, mime, size: st.size };
     },
 
     /** Returns the real path and MIME type of a previewable image, or throws. */

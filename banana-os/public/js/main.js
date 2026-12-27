@@ -13,29 +13,15 @@ import { initMenubar, initBattery } from './shell/menubar.js';
 import { initPanels, openPanel, showToast } from './shell/panels.js';
 import { APPS } from './apps/registry.js';
 import { isInstalled, install, uninstall } from './apps/installed.js';
+import { applyAppearance } from './core/appearance.js';
 
-const root = document.documentElement;
 let wm = null;
 let currentUser = null;
 
-const ACCENTS = {
-  banana: ['#ffe135', '#e8b923'],
-  gold: ['#ffd36b', '#c48a12'],
-  purple: ['#c9a2ff', '#7c3aed'],
-  mint: ['#8af5c4', '#2fb27a'],
-};
-
 /** Applies persisted settings to the document. Called on boot and on every change. */
 function applySettings() {
-  const s = getSettings();
-  const [a, b] = ACCENTS[s.accent] || ACCENTS.banana;
-  root.style.setProperty('--banana', a);
-  root.style.setProperty('--gold', b);
-  root.style.setProperty('--accent', a);
-  const eco = s.performanceMode === 'eco';
-  root.classList.toggle('reduce-fx', !!s.reduceFx || eco);
-  root.classList.toggle('gaming', s.performanceMode === 'gaming');
-  document.getElementById('fps-overlay').hidden = !s.showFps;
+  applyAppearance(getSettings());
+  document.getElementById('fps-overlay').hidden = !getSettings().showFps;
 }
 
 function launch(appId, params) {
@@ -68,6 +54,10 @@ function startSession(user) {
     notify({ title: `Signed in as ${user.name}`, body: `Last session: ${new Date(lastSession).toLocaleString()}`, icon: 'user' });
   }
   write('session.last', new Date().toISOString());
+  // Startup apps open once per login, in the order chosen in Settings.
+  for (const id of getSettings().startupApps || []) {
+    if (APPS[id] && isInstalled(id)) launch(id);
+  }
 }
 
 function lock() {

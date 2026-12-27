@@ -1,0 +1,94 @@
+/* Board games: Chess, Connect Four, Solitaire. Shared frame + per-game boards.
+   Colours come from the shell tokens in main.css so accent changes apply here too. */
+
+.gv-stage { display: grid; grid-template-columns: minmax(0, 1fr) 280px; height: 100%; min-height: 0; overflow: hidden; }
+.gv-main { min-width: 0; min-height: 0; display: grid; place-items: center; padding: 18px; overflow: auto; }
+.gv-board-wrap { width: 100%; display: grid; place-items: center; }
+.gv-side { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 0; background: rgba(0,0,0,.18); }
+.gv-status { display: flex; gap: 12px; align-items: center; }
+.gv-turn { width: 22px; height: 22px; border-radius: 50%; flex: none; border: 1px solid var(--line-strong); box-shadow: 0 0 14px rgba(0,0,0,.4); }
+.gv-turn.light, .gv-turn.white { background: #f4f1e6; }
+.gv-turn.dark, .gv-turn.black { background: #15151b; }
+.gv-turn.red { background: #ff5d6c; box-shadow: 0 0 14px rgba(255,93,108,.6); }
+.gv-turn.yellow { background: var(--banana); box-shadow: 0 0 14px rgba(255,225,53,.55); }
+.gv-turn.gold { background: linear-gradient(135deg, var(--banana), var(--gold)); }
+.gv-h { font-weight: 650; font-size: 14px; }
+.gv-big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gv-select { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-2); }
+.gv-select select { background: rgba(0,0,0,.35); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 6px; }
+.gv-hint { font-size: 12px; line-height: 1.6; color: var(--text-3); margin-top: auto; }
+.gv-moves { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.gv-moves .gv-h { margin-bottom: 6px; }
+.mv-list { overflow: auto; max-height: 100%; font-family: var(--mono); font-size: 12px; min-height: 0; }
+.mv { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 6px; padding: 3px 4px; border-radius: 6px; }
+.mv:nth-child(odd) { background: rgba(255,255,255,.03); }
+.mv .n { color: var(--text-3); }
+
+/* ---------- Chess ---------- */
+.chess-board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(72vh, 520px, 100%); aspect-ratio: 1; border-radius: 12px; overflow: hidden; border: 1px solid var(--line-strong); box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 4px rgba(255,255,255,.03); }
+.chess-board .sq { position: relative; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; transition: background .15s, box-shadow .15s; font-size: clamp(22px, 5.2vh, 46px); line-height: 1; }
+.chess-board .sq.light { background: #cdb99a; }
+.chess-board .sq.dark { background: #6f5a44; }
+.chess-board .sq.last::after { content: ''; position: absolute; inset: 0; background: rgba(255,225,53,.28); pointer-events: none; }
+.chess-board .sq.sel { box-shadow: inset 0 0 0 3px var(--banana); }
+.chess-board .sq.check { background: radial-gradient(circle, #ff5d6c 0%, #b8323f 70%) !important; }
+.chess-board .sq.target::before { content: ''; width: 26%; height: 26%; border-radius: 50%; background: rgba(40,160,90,.75); box-shadow: 0 0 10px rgba(40,160,90,.6); position: absolute; }
+.chess-board .sq.capture::before { content: ''; position: absolute; inset: 4%; border-radius: 50%; border: 4px solid rgba(255,93,108,.85); }
+.chess-board .sq.cursor::after { content: ''; position: absolute; inset: 2px; border: 2px solid var(--neon); border-radius: 4px; pointer-events: none; box-shadow: 0 0 12px rgba(178,107,255,.6); }
+.chess-board .sq:hover { filter: brightness(1.08); }
+.chess-board .pc { position: relative; z-index: 1; font-family: "Noto Sans Symbols 2", "Segoe UI Symbol", "DejaVu Sans", serif; font-variant-emoji: text; }
+.chess-board .pc.white { color: #fffdf4; text-shadow: 0 0 2px #000, 0 2px 3px rgba(0,0,0,.55), 0 0 1px #000; }
+.chess-board .pc.black { color: #111; text-shadow: 0 0 1px rgba(255,255,255,.35); }
+.chess-board .rk, .chess-board .fl { position: absolute; font-size: 10px; font-weight: 700; opacity: .65; font-style: normal; }
+.chess-board .rk { left: 3px; top: 2px; }
+.chess-board .fl { right: 3px; bottom: 2px; }
+.chess-board .light .rk, .chess-board .light .fl { color: #6f5a44; }
+.chess-board .dark .rk, .chess-board .dark .fl { color: #cdb99a; }
+
+/* ---------- Connect Four ---------- */
+.c4 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 12px; width: min(560px, 100%); background: linear-gradient(180deg, #1e4fd6, #163aa6); border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.12); }
+.c4-col { display: flex; flex-direction: column; gap: 6px; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 12px; }
+.c4-col.on { background: rgba(255,255,255,.06); }
+.c4-ghost { height: 36px; display: block; border-radius: 50%; }
+.c4-ghost.p1 { background: rgba(255,93,108,.45); }
+.c4-ghost.p2 { background: rgba(255,225,53,.45); }
+.c4-cell { aspect-ratio: 1; border-radius: 50%; background: #0c1a4a; box-shadow: inset 0 4px 10px rgba(0,0,0,.6); transition: background .2s; }
+.c4-cell.p1 { background: radial-gradient(circle at 35% 30%, #ffb3ba, #ff5d6c 45%, #a8283a); box-shadow: inset 0 -4px 8px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.4); }
+.c4-cell.p2 { background: radial-gradient(circle at 35% 30%, #fff6b0, #ffe135 45%, #b89100); box-shadow: inset 0 -4px 8px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.4); }
+.c4-cell.win { animation: c4win 0.9s ease-in-out infinite alternate; }
+@keyframes c4win { to { transform: scale(1.12); filter: brightness(1.25); } }
+html.reduce-fx .c4-cell.win { animation: none; outline: 3px solid #fff; }
+
+/* ---------- Solitaire ---------- */
+.sol { display: flex; flex-direction: column; gap: 14px; width: min(860px, 100%); position: relative; }
+.sol-top { display: flex; justify-content: space-between; gap: 12px; }
+.sol-left, .sol-right { display: flex; gap: 12px; }
+.sol-right > div { border-radius: 12px; }
+.sol-card { width: 72px; height: 100px; border-radius: 10px; background: #fbfbfd; color: #111; border: 1px solid rgba(0,0,0,.2); box-shadow: 0 6px 16px rgba(0,0,0,.4); position: relative; font-weight: 700; font-size: 14px; user-select: none; flex: none; }
+.sol-card.red { color: #d7263d; }
+.sol-card .rk { position: absolute; left: 6px; top: 4px; font-size: 13px; line-height: 1; }
+.sol-card .rk.br { left: auto; right: 6px; top: auto; bottom: 4px; transform: rotate(180deg); }
+.sol-card .su { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; }
+.sol-card.down, .sol-card.back { background: repeating-linear-gradient(45deg, #2b1f55 0 6px, #3d2c75 6px 12px); border: 1px solid rgba(178,107,255,.5); }
+.sol-card.back { box-shadow: 0 6px 16px rgba(0,0,0,.4), inset 0 0 0 4px rgba(255,225,53,.25); cursor: pointer; }
+.sol-slot { width: 72px; height: 100px; border-radius: 10px; border: 2px dashed rgba(255,255,255,.18); display: grid; place-items: center; color: rgba(255,255,255,.3); font-size: 22px; cursor: pointer; }
+.sol-slot.foundation { font-size: 30px; }
+.sol-right [data-pile] { cursor: pointer; }
+.sol-right [data-pile].selected .sol-card, .sol-left [data-pile].selected .sol-card { outline: 3px solid var(--banana); outline-offset: 2px; }
+.sol-tableau { display: grid; grid-template-columns: repeat(7, 72px); gap: 12px; justify-content: space-between; align-items: start; }
+.sol-col { min-height: 100px; display: flex; flex-direction: column; border-radius: 12px; padding: 2px; }
+.sol-col.cursor, .sol-top [data-pile].cursor { box-shadow: 0 0 0 2px var(--neon), 0 0 16px rgba(178,107,255,.5); }
+.sol-stack-card { cursor: pointer; }
+.sol-stack-card .sol-card.down { cursor: default; }
+.sol-stack-card.selected .sol-card { outline: 3px solid var(--banana); outline-offset: 1px; }
+.sol-win { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; background: rgba(5,5,10,.72); backdrop-filter: blur(6px); border-radius: 16px; }
+.sol-win .h2 { color: var(--banana); font-size: 28px; }
+
+/* Game Center favourites */
+.game-card .cover { position: relative; }
+.fav-toggle { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(0,0,0,.45); color: var(--text-2); display: grid; place-items: center; cursor: pointer; transition: color .2s, transform .15s var(--ease), background .2s; }
+.fav-toggle .icon { width: 18px; height: 18px; }
+.fav-toggle:hover { transform: scale(1.08); color: var(--banana); }
+.fav-toggle.on { color: var(--banana); background: rgba(255,225,53,.14); border-color: rgba(255,225,53,.45); }
+.fav-toggle.on .icon { fill: currentColor; }
