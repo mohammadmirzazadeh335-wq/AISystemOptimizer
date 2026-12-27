@@ -40,3 +40,6 @@ LastShelterIsland/dist/
 LastShelterIsland-v1-backup/
 LastShelterIsland-v1-backup.zip
 LastShelterIsland/electron-build/
+
+# Web build deliverable (generated via zip -r from dist/) — keep out of Git
+LastShelterIsland-web.zip
