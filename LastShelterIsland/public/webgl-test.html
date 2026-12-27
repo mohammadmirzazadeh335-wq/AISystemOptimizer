@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Last Shelter — Standalone WebGL Test</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #0b0f14; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #status { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 10;
+    background: rgba(12,18,26,0.88); color: #e8eef4; border: 1px solid #2b3947; border-radius: 10px;
+    padding: 10px 18px; font-size: 14px; max-width: 92vw; text-align: center; line-height: 1.5;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.5); }
+  #status b { color: #ffd98a; }
+  #status.ok { border-color: #2e6b4a; } #status.ok b { color: #7ce0a3; }
+  #status.err { border-color: #8a2f2f; } #status.err b { color: #ff8478; }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #log { position: fixed; bottom: 8px; left: 8px; z-index: 10; max-width: 60vw; max-height: 30vh; overflow: auto;
+    background: rgba(10,14,20,0.85); border: 1px solid #232f3d; border-radius: 8px; padding: 8px 12px;
+    color: #9fb2c4; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+  #fps { position: fixed; top: 8px; right: 8px; z-index: 10; background: rgba(12,18,26,0.85); color: #7fd0ff;
+    border: 1px solid #2b3947; border-radius: 8px; padding: 6px 12px; font: 13px/1.4 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div id="status"><b>WEBGL TEST</b> — creating context…</div>
+<div id="fps">—</div>
+<div id="log"></div>
+<div id="canvas-wrap"></div>
+<script type="module">
+const status = document.getElementById('status');
+const fpsEl = document.getElementById('fps');
+const logEl = document.getElementById('log');
+const wrap = document.getElementById('canvas-wrap');
+const log = (msg) => {
+  const time = new Date().toLocaleTimeString();
+  logEl.textContent = (time + '  ' + msg + '\n' + logEl.textContent).slice(0, 4000);
+};
+try {
+  const THREE = await import('./three-inline.js');
+  log('three module loaded');
+
+  // ---- renderer ----
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+  } catch (err) {
+    status.className = 'err';
+    status.innerHTML = '<b>WEBGL FAILED</b> — could not create a WebGL context<br><code>' + (err?.message || err) + '</code><br><small>This device/driver cannot do WebGL. The game cannot render here either.</small>';
+    log('WebGLRenderer threw: ' + (err?.message || err));
+    throw err;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  wrap.appendChild(renderer.domElement);
+  log('WebGL context created');
+
+  // ---- scene ----
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8fb4c8);
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(0, 6, 12);
+  camera.lookAt(0, 1, 0);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(60, 60),
+    new THREE.MeshStandardMaterial({ color: 0x3a7a3a })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const cube = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 2.4, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0xdd5533 })
+  );
+  cube.position.set(0, 1.4, 0);
+  cube.castShadow = true;
+  scene.add(cube);
+
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(6, 10, 6);
+  sun.castShadow = true;
+  scene.add(sun);
+  scene.add(new THREE.AmbientLight(0x8899bb, 0.85));
+
+  let frames = 0;
+  let last = performance.now();
+  let fps = 0;
+
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (dt > 0) fps = fps * 0.9 + (1 / dt) * 0.1;
+    frames++;
+
+    cube.rotation.x += 0.02;
+    cube.rotation.y += 0.03;
+
+    renderer.render(scene, camera);
+
+    if (frames % 20 === 0) {
+      fpsEl.textContent = 'frames: ' + frames + ' · fps ~' + Math.round(fps) + ' · calls: ' + renderer.info.render.calls + ' · tris: ' + renderer.info.render.triangles;
+    }
+
+    if (frames === 3) {
+      status.className = 'ok';
+      status.innerHTML = '<b>WEBGL OK</b> — first frames rendered (' + frames + ' so far). Cube is rotating.<br><small>If you see a green ground, orange cube and sky: the renderer pipeline works in this browser.</small>';
+      log('FIRST FRAME rendered');
+    }
+
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    status.className = 'err';
+    status.innerHTML = '<b>WEBGL CONTEXT LOST</b> — the GPU context was destroyed.<br><small>This is a hardware/driver issue, not a game bug.</small>';
+  }, { passive: false });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    status.className = 'ok';
+    status.innerHTML = '<b>WEBGL CONTEXT RESTORED</b> — renderer is back.';
+  });
+} catch (err) {
+  status.className = 'err';
+  status.innerHTML = '<b>WEBGL TEST FAILED</b> — ' + (err?.message || err) + '<br><small>Open DevTools (F12) → Console for details.</small>';
+  log('FATAL: ' + (err?.message || err));
+  console.error(err);
+}
+</script>
+</body>
+</html>

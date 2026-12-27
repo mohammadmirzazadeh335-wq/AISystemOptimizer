@@ -182,6 +182,23 @@ export class Game {
       canvas.requestPointerLock?.();
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // --- V3.4 rendering diagnostics ---
+    // WebGL context loss / restore
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this._webglContextLost = true; }, { passive: false });
+    canvas.addEventListener('webglcontextrestored', () => { this._webglContextLost = false; });
+    // capture JS errors (last N) for the F3 panel
+    window.addEventListener('error', (e) => {
+      this._lastJsError = (e.error?.message || e.message || String(e.error || e)).slice(0, 200);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      this._lastJsError = (e.reason?.message || String(e.reason)).slice(0, 200);
+    });
+    // T toggles the isolated render test (works in any state)
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'KeyT') { this._toggleRenderTest(); }
+    });
     // Esc / browser exit → release mouse and pause (user spec: Esc = pause/release)
     document.addEventListener('pointerlockchange', () => {
       const locked = document.pointerLockElement === canvas;
@@ -520,13 +537,14 @@ export class Game {
       // fly camera down to player
       const t = clamp(this.introT / 6.0, 0, 1);
       const eased = smoothstep(0, 1, t);
+      // fly camera down to just above the player (keep well above terrain)
       const target = new THREE.Vector3(
         lerp(0, this.player.pos.x, eased),
-        lerp(55, this.player.pos.y - 4, eased),
-        lerp(90, this.player.pos.z + 14, eased)
+        lerp(55, this.player.pos.y + 3.4, eased),
+        lerp(90, this.player.pos.z + 15, eased)
       );
       this.camera.position.copy(target);
-      this.camera.lookAt(this.player.pos.x, this.player.pos.y - 1, this.player.pos.z);
+      this.camera.lookAt(this.player.pos.x, this.player.pos.y + 0.4, this.player.pos.z);
       if (t >= 1) {
         this.introPhase = 'dialogue';
         this.introT = 0;
@@ -556,7 +574,69 @@ export class Game {
   }
 
   render() {
+    if (this._renderTest && this._ensureRenderTest()) {
+      // rotate the test cube so we can prove the loop is alive
+      this._renderTestCube.rotation.x += 0.02;
+      this._renderTestCube.rotation.y += 0.03;
+      this.renderer.render(this._renderTestScene, this._renderTestCam);
+      this._webglErrorT = (this._webglErrorT || 0) + 1;
+      if (this._webglErrorT % 30 === 0) this._captureWebglError();
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
+    // occasional WebGL error capture (cheap; used by the F3 panel)
+    this._webglErrorT = (this._webglErrorT || 0) + 1;
+    if (this._webglErrorT % 60 === 0) this._captureWebglError();
+  }
+
+  _captureWebglError() {
+    try {
+      const gl = this.renderer?.getContext?.();
+      if (!gl) { this._lastWebglError = 'no GL context'; return; }
+      const err = gl.getError();
+      if (err === 0) { this._lastWebglError = null; return; }
+      const names = ['INVALID_ENUM','INVALID_VALUE','INVALID_OPERATION','STACK_OVERFLOW','STACK_UNDERFLOW','OUT_OF_MEMORY'];
+      this._lastWebglError = names[err - 1280] || ('error ' + err);
+    } catch (e) {
+      this._lastWebglError = 'getError threw: ' + (e?.message || e);
+    }
+  }
+
+  _ensureRenderTest() {
+    if (this._renderTestScene) return this._renderTestScene;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x274a6b);
+    const cam = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+    cam.position.set(0, 5, 12);
+    cam.lookAt(0, 1, 0);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshStandardMaterial({ color: 0x3a7a3a })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0;
+    ground.receiveShadow = true;
+    const cube = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 2.4, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0xdd5533 })
+    );
+    cube.position.set(0, 1.35, 0);
+    cube.castShadow = true;
+    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(6, 10, 6);
+    sun.castShadow = true;
+    const amb = new THREE.AmbientLight(0x8899bb, 0.9);
+    scene.add(ground, cube, sun, amb);
+    this._renderTestScene = scene;
+    this._renderTestCam = cam;
+    this._renderTestCube = cube;
+    return scene;
+  }
+
+  _toggleRenderTest() {
+    this._renderTest = !this._renderTest;
+    if (this._renderTest) this._ensureRenderTest();
+    this.showToast?.('Render Test: ' + (this._renderTest ? 'ON — testing render pipeline' : 'OFF — game'), this._renderTest ? 'warn' : 'success');
   }
 
   // ---------- debug panel (F3) ----------
@@ -566,22 +646,28 @@ export class Game {
     el.id = 'debug-panel';
     el.className = 'hidden';
     el.innerHTML = `
-      <div class="dbg-title"><span>⚙ DEBUG</span><small>F3 to hide</small></div>
+      <div class="dbg-title"><span>⚙ DEBUG</span><small>F3 hide · T = Render Test</small></div>
       <div class="dbg-grid">
+        <div class="dbg-row"><span>WebGL</span><b id="dbg-webgl">—</b></div>
+        <div class="dbg-row"><span>Renderer</span><b id="dbg-renderer">—</b></div>
+        <div class="dbg-row"><span>Canvas</span><b id="dbg-canvas">—</b></div>
+        <div class="dbg-row"><span>Scene / Visible</span><b id="dbg-objects">—</b></div>
+        <div class="dbg-row"><span>Camera pos</span><b id="dbg-campos">—</b></div>
+        <div class="dbg-row"><span>Camera rot</span><b id="dbg-camrot">—</b></div>
         <div class="dbg-row"><span>FPS (now)</span><b id="dbg-fps">—</b></div>
         <div class="dbg-row"><span>FPS (avg)</span><b id="dbg-avg">—</b></div>
         <div class="dbg-row"><span>Draw calls</span><b id="dbg-calls">—</b></div>
         <div class="dbg-row"><span>Triangles</span><b id="dbg-tris">—</b></div>
         <div class="dbg-row"><span>Zombies</span><b id="dbg-zomb">—</b></div>
-        <div class="dbg-row"><span>Visible objects</span><b id="dbg-visible">—</b></div>
         <div class="dbg-row"><span>Quality</span><b id="dbg-quality">—</b></div>
         <div class="dbg-row"><span>Time of day</span><b id="dbg-time">—</b></div>
         <div class="dbg-row"><span>Weather</span><b id="dbg-weather">—</b></div>
         <div class="dbg-row"><span>Player</span><b id="dbg-pos">—</b></div>
-        <div class="dbg-row"><span>Save</span><b id="dbg-save">—</b></div>
         <div class="dbg-row"><span>State</span><b id="dbg-state">—</b></div>
+        <div class="dbg-row dbg-warn"><span>Last JS error</span><b id="dbg-jserr">—</b></div>
+        <div class="dbg-row dbg-warn"><span>Last WebGL error</span><b id="dbg-webglerr">—</b></div>
       </div>
-      <div class="dbg-foot">Last save: <span id="dbg-last-save">—</span> · Autosave every 20s</div>
+      <div class="dbg-foot" id="dbg-rt">Render Test: OFF · Last save: <span id="dbg-last-save">—</span></div>
     `;
     document.body.appendChild(el);
     this._debugPanel = el;
@@ -662,6 +748,35 @@ export class Game {
     // state
     set('#dbg-state', this.state || '—');
     set('#dbg-last-save', savePath ? `${savePath} · ${lastSave == null ? '—' : lastSave + 's ago'}` : (lastSave == null ? '—' : `${lastSave}s ago`));
+    const rtEl = el.querySelector('#dbg-rt');
+    if (rtEl) rtEl.firstChild.textContent = 'Render Test: ' + (this._renderTest ? 'ON (isolated pipeline test)' : 'OFF') + ' · Last save: ';
+
+    // --- rendering diagnostics (the critical black-screen evidence) ---
+    const canvas = this.renderer?.domElement;
+    set('#dbg-webgl', this._webglContextLost ? 'LOST' : (this.renderer ? 'context live' : 'NO renderer'));
+    set('#dbg-renderer', this.renderer ? (this.renderer.constructor?.name || 'WebGLRenderer') : '—');
+    set('#dbg-canvas', canvas ? `${canvas.width}×${canvas.height} (css ${canvas.style?.width || '?'}×${canvas.style?.height || '?'})` : 'no canvas');
+
+    // scene objects
+    const scene = this.scene;
+    let children = 0;
+    if (scene) {
+      scene.traverse(() => children++);
+    }
+    const visibleNow = this._visibleCount ?? 0;
+    set('#dbg-objects', `${children} nodes · ${visibleNow} visible`);
+
+    // camera
+    const c = this.camera;
+    if (c) {
+      set('#dbg-campos', `${c.position.x.toFixed(1)}, ${c.position.y.toFixed(1)}, ${c.position.z.toFixed(1)}`);
+      const parts = ['x', 'y', 'z'].map((k) => c.rotation[k].toFixed(2) + ' rad');
+      set('#dbg-camrot', `pitch ${parts[0]} · yaw ${parts[1]} · roll ${parts[2]}`);
+    }
+
+    // last errors
+    set('#dbg-jserr', this._lastJsError ? this._lastJsError.slice(0, 90) : 'none');
+    set('#dbg-webglerr', this._lastWebglError ? this._lastWebglError.slice(0, 90) : 'none');
   }
 
   // ---------- input helpers ----------
