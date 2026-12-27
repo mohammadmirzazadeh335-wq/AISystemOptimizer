@@ -197,7 +197,12 @@ export class Game {
     // T toggles the isolated render test (works in any state)
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      if (e.code === 'KeyT') { this._toggleRenderTest(); }
+      if (e.code === 'KeyT') { this._toggleRenderTest(); return; }
+      // while in diagnostic mode: R toggles the main game scene in the fixed view
+      if (this._renderTest && e.code === 'KeyR') {
+        this._diagnosticGameScene = !this._diagnosticGameScene;
+        this.showToast?.('Render Test — game scene: ' + (this._diagnosticGameScene ? 'ON (full game, fixed camera)' : 'OFF (isolated test scene)'), 'warn');
+      }
     });
     // Esc / browser exit → release mouse and pause (user spec: Esc = pause/release)
     document.addEventListener('pointerlockchange', () => {
@@ -289,6 +294,15 @@ export class Game {
   // ---------- core update ----------
   update(dt) {
     this.time += dt;
+    // diagnostic / isolated render test — freeze gameplay, keep the panel live
+    if (this._renderTest) {
+      this._updateDiagnosticCamera();
+      if (this.input.toggleDebug) this._toggleDebug();
+      this._updateDebug(dt);
+      this.ui?.updateHUD?.(this);
+      this.input.endFrame();
+      return;
+    }
     // escape cinematic — frozen world behind overlay
     if (this.cinemaActive) {
       this._updateCinema(dt);
@@ -574,11 +588,18 @@ export class Game {
   }
 
   render() {
-    if (this._renderTest && this._ensureRenderTest()) {
-      // rotate the test cube so we can prove the loop is alive
-      this._renderTestCube.rotation.x += 0.02;
-      this._renderTestCube.rotation.y += 0.03;
-      this.renderer.render(this._renderTestScene, this._renderTestCam);
+    if (this._renderTest) {
+      this._ensureRenderTest();
+      this._updateDiagnosticCamera();
+      if (this._diagnosticGameScene) {
+        // stage: re-enable the real game scene inside this same fixed view
+        this.renderer.render(this.scene, this.camera);
+      } else {
+        // stage: isolated test scene — known camera, known objects
+        this._renderTestCube.rotation.y += 0.02;
+        this._renderTestCube.rotation.x += 0.01;
+        this.renderer.render(this._renderTestScene, this.camera);
+      }
       this._webglErrorT = (this._webglErrorT || 0) + 1;
       if (this._webglErrorT % 30 === 0) this._captureWebglError();
       return;
@@ -605,38 +626,72 @@ export class Game {
   _ensureRenderTest() {
     if (this._renderTestScene) return this._renderTestScene;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x274a6b);
-    const cam = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
-    cam.position.set(0, 5, 12);
-    cam.lookAt(0, 1, 0);
+    scene.background = new THREE.Color(0x8fd0e8); // unmistakable light sky blue
+    // green ground plane
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 60),
+      new THREE.PlaneGeometry(80, 80),
       new THREE.MeshStandardMaterial({ color: 0x3a7a3a })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = 0;
     ground.receiveShadow = true;
+    // large colored cube directly in front of the fixed diagnostic camera
     const cube = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 2.4, 2.4),
-      new THREE.MeshStandardMaterial({ color: 0xdd5533 })
+      new THREE.BoxGeometry(3.4, 3.4, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0xd84a2f, emissive: 0x2a0a04 })
     );
-    cube.position.set(0, 1.35, 0);
+    cube.position.set(0, 1.8, 0);
     cube.castShadow = true;
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(6, 10, 6);
+    // white directional light
+    const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+    sun.position.set(6, 10, 7);
     sun.castShadow = true;
-    const amb = new THREE.AmbientLight(0x8899bb, 0.9);
+    // ambient so even unlit sides are visible
+    const amb = new THREE.AmbientLight(0xffffff, 0.55);
     scene.add(ground, cube, sun, amb);
     this._renderTestScene = scene;
-    this._renderTestCam = cam;
     this._renderTestCube = cube;
     return scene;
   }
 
   _toggleRenderTest() {
     this._renderTest = !this._renderTest;
-    if (this._renderTest) this._ensureRenderTest();
-    this.showToast?.('Render Test: ' + (this._renderTest ? 'ON — testing render pipeline' : 'OFF — game'), this._renderTest ? 'warn' : 'success');
+    if (this._renderTest) {
+      // save the game camera so we can restore it exactly on exit
+      this._savedCameraState = {
+        position: this.camera.position.clone(),
+        quaternion: this.camera.quaternion.clone(),
+        fov: this.camera.fov,
+        near: this.camera.near,
+        far: this.camera.far,
+        aspect: this.camera.aspect,
+      };
+      this._diagnosticGameScene = false; // start from the isolated test scene
+      this._ensureRenderTest();
+      this._updateDiagnosticCamera();
+    } else {
+      this._restoreDiagnosticCamera();
+      this._diagnosticGameScene = false;
+    }
+    this.showToast?.('Render Test: ' + (this._renderTest ? 'ON — known test scene (R = game scene)' : 'OFF — game'), this._renderTest ? 'warn' : 'success');
+  }
+
+  _updateDiagnosticCamera() {
+    // fixed, fully-known diagnostic camera view — in front of the cube
+    this.camera.position.set(0, 8.5, 16);
+    this.camera.lookAt(0, 2.0, 0);
+  }
+
+  _restoreDiagnosticCamera() {
+    const saved = this._savedCameraState;
+    if (!saved) return;
+    this.camera.position.copy(saved.position);
+    this.camera.quaternion.copy(saved.quaternion);
+    this.camera.fov = saved.fov;
+    this.camera.near = saved.near;
+    this.camera.far = saved.far;
+    this.camera.aspect = saved.aspect;
+    this.camera.updateProjectionMatrix();
+    this._savedCameraState = null;
   }
 
   // ---------- debug panel (F3) ----------
@@ -749,7 +804,7 @@ export class Game {
     set('#dbg-state', this.state || '—');
     set('#dbg-last-save', savePath ? `${savePath} · ${lastSave == null ? '—' : lastSave + 's ago'}` : (lastSave == null ? '—' : `${lastSave}s ago`));
     const rtEl = el.querySelector('#dbg-rt');
-    if (rtEl) rtEl.firstChild.textContent = 'Render Test: ' + (this._renderTest ? 'ON (isolated pipeline test)' : 'OFF') + ' · Last save: ';
+    if (rtEl) rtEl.firstChild.textContent = 'Render Test: ' + (this._renderTest ? (this._diagnosticGameScene ? 'ON — game scene' : 'ON — test scene') : 'OFF') + ' · Last save: ';
 
     // --- rendering diagnostics (the critical black-screen evidence) ---
     const canvas = this.renderer?.domElement;
