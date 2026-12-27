@@ -113,6 +113,7 @@ export class WindowManager {
       minimize: () => this.minimize(win),
       focus: () => this.focus(win),
     };
+    this.clampToArea(win, false);
     win.title = opts.title || app.name;
     el.querySelector('.win-title-text').textContent = win.title;
     el.setAttribute('aria-label', win.title);
@@ -272,8 +273,10 @@ export class WindowManager {
     const r = win.rect;
     r.w = Math.min(Math.max(r.w, MIN_W), area.width);
     r.h = Math.min(Math.max(r.h, MIN_H), area.height);
-    r.x = Math.min(Math.max(r.x, area.left - r.w + 120), area.left + area.width - 120);
-    r.y = Math.min(Math.max(r.y, area.top), area.top + area.height - 40);
+    // A window that fits the work area stays fully visible. A window larger
+    // than the area (very small screens) is pinned to the top-left corner.
+    r.x = r.w <= area.width ? Math.min(Math.max(r.x, area.left), area.left + area.width - r.w) : area.left;
+    r.y = r.h <= area.height ? Math.min(Math.max(r.y, area.top), area.top + area.height - r.h) : area.top;
     if (apply) this.applyRect(win);
   }
 

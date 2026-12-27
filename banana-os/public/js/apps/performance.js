@@ -98,6 +98,8 @@ export const app = {
 
     function renderGrid() {
       const el = body.querySelector('#pc-grid');
+      const sub = body.querySelector('#pc-sub');
+      if (sub) sub.textContent = !backend.online ? 'Backend offline · no live data' : !sys ? 'Waiting for the first sample…' : `Live from ${sys.hostname}`;
       if (!backend.online || !sys) {
         el.innerHTML = `<div class="notice err" style="grid-column:1/-1">${backend.online ? 'Waiting for the first sample…' : 'Metrics need the Banana OS backend. Start it with <code>npm start</code>; this page reconnects automatically.'}</div>
           ${metric('', 'Shell FPS', fps ? `${fps}` : 'N/A', fps ? ' fps' : '', null, 100, 'fps')}`;

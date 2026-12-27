@@ -349,14 +349,21 @@ export function mountTicTacToe(body, initialMode = '2p') {
 }
 
 /* ---------- Minesweeper ---------- */
-export function mountMinesweeper(body) {
-  const W = 12;
-  const H = 12;
-  const MINES = 18;
+export const MINE_LEVELS = {
+  beginner: { label: 'Beginner', w: 9, h: 9, mines: 10 },
+  intermediate: { label: 'Intermediate', w: 16, h: 16, mines: 40 },
+  expert: { label: 'Expert', w: 30, h: 16, mines: 99 },
+};
+
+export function mountMinesweeper(body, { level = 'beginner' } = {}) {
+  let current = MINE_LEVELS[level] ? level : 'beginner';
+  let W = MINE_LEVELS[current].w;
+  let H = MINE_LEVELS[current].h;
+  let MINES = MINE_LEVELS[current].mines;
   const { hud, area } = shell(body, {
     title: 'Minesweeper',
     hint: 'Click to reveal · Right-click (or B on a gamepad) to flag · The first click is always safe. Arrow keys move the cursor, Enter reveals, F flags.',
-    extra: '<div class="score">Mines <b id="mw-left">' + MINES + '</b></div><div class="score">Time <b id="mw-time">0</b>s</div><button class="btn small" id="mw-new">New game</button>',
+    extra: `<label class="score">Level <select id="mw-level" class="field" style="height:28px;margin-left:6px">${Object.entries(MINE_LEVELS).map(([k, v]) => `<option value="${k}" ${k === current ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label><div class="score">Mines <b id="mw-left">${MINES}</b></div><div class="score">Time <b id="mw-time">0</b>s</div><button class="btn small" id="mw-new">New game</button>`,
   });
   let s = null;
   let cursor = 0;
@@ -364,7 +371,7 @@ export function mountMinesweeper(body) {
   let timer = null;
   const grid = document.createElement('div');
   grid.className = 'mine-grid';
-  grid.style.gridTemplateColumns = `repeat(${W}, 30px)`;
+  grid.style.gridTemplateColumns = `repeat(${W}, ${W > 16 ? 24 : 30}px)`;
   area.appendChild(grid);
   const status = document.createElement('div');
   status.style.fontWeight = '600';
@@ -449,10 +456,19 @@ export function mountMinesweeper(body) {
     flag(Number(b.dataset.i));
   });
   hud.querySelector('#mw-new').onclick = newGame;
+  hud.querySelector('#mw-level').onchange = (e) => {
+    current = MINE_LEVELS[e.target.value] ? e.target.value : current;
+    W = MINE_LEVELS[current].w;
+    H = MINE_LEVELS[current].h;
+    MINES = MINE_LEVELS[current].mines;
+    grid.style.gridTemplateColumns = `repeat(${W}, ${W > 16 ? 24 : 30}px)`;
+    cursor = 0;
+    newGame();
+  };
 
-  const moves = { ArrowUp: -W, ArrowDown: W, ArrowLeft: -1, ArrowRight: 1 };
   const onKey = (e) => {
     if (!focusedHere(body)) return;
+    const moves = { ArrowUp: -W, ArrowDown: W, ArrowLeft: -1, ArrowRight: 1 };
     if (e.key in moves) {
       e.preventDefault();
       moveCursor(moves[e.key]);

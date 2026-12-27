@@ -214,6 +214,8 @@ export function mineReveal(state, i) {
   if (state.state !== 'playing' || state.open[i] || state.flag[i]) return state;
   const open = state.open.slice();
   if (state.mine[i]) {
+    // Losing reveals every mine so the player can see the whole board.
+    state.mine.forEach((isMine, k) => { if (isMine) open[k] = true; });
     open[i] = true;
     return { ...state, open, state: 'lost', revealedMine: i };
   }
