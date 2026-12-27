@@ -19,7 +19,7 @@ import { CompanionManager } from './companions.js';
 import { Shelter } from './shelter.js';
 import { Van } from './vehicle.js';
 import { Tank } from './tank.js';
-import { Combat, WEAPONS } from './combat.js';
+import { Combat } from './combat.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { audio } from './audio.js';
