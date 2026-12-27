@@ -1,7 +1,7 @@
 // ============================================================
 //  LAST SHELTER — UI: HUD, panels, menus, minimap (DOM-based)
 // ============================================================
-import { ITEMS, RECIPES, UPGRADES, RESEARCH_LEVELS } from './config.js';
+import { ITEMS, RECIPES, REPAIRS, RESEARCH_LEVELS } from './config.js';
 
 const fmt = (v) => Math.round(v);
 
@@ -161,7 +161,8 @@ export class UI {
     this.el_shelter.id = 'shelter-panel';
     this.el_shelter.innerHTML = `
       <div class="modal wide">
-        <h2>Shelter Upgrades</h2>
+        <h2>Raven Mansion — Repairs</h2>
+        <div id="shelter-progress" class="shelter-progress"><div class="shelter-progress-track"><div id="shelter-progress-fill" class="shelter-progress-fill"></div></div><span id="shelter-progress-text" class="shelter-progress-text"></span></div>
         <div id="shelter-list"></div>
         <div class="garden-row"><button id="btn-garden" class="btn">Plant Garden (2 seeds)</button></div>
         <button id="shelter-close" class="btn">Close (R)</button>
@@ -431,11 +432,13 @@ export class UI {
     for (const r of RECIPES) {
       const needs = Object.entries(r.needs).map(([k, n]) => `${ITEMS[k]?.icon || ''} ${n}`).join('  ');
       const researchLock = (r.research || 0) > research;
-      const can = !researchLock && Object.entries(r.needs).every(([k, n]) => g.inventory.count(k) >= n);
+      const workshopLock = !!r.workshop && (g.shelter?.stage?.('workshop') ?? 0) < 1;
+      const can = !researchLock && !workshopLock && Object.entries(r.needs).every(([k, n]) => g.inventory.count(k) >= n);
       const row = document.createElement('div');
       row.className = 'craft-row' + (can ? '' : ' disabled');
       let badge = '';
       if (researchLock) badge = `<span class="requires">🔒 Research L${r.research}</span>`;
+      else if (workshopLock) badge = `<span class="requires">🔒 Workshop</span>`;
       row.innerHTML = `<div class="cr-left"><span class="ic">${r.icon}</span><span class="cr-name">${r.name}</span>${badge}</div><div class="cr-needs">${needs}</div><button class="btn" ${can ? '' : 'disabled'}>Craft ${r.out.n > 1 ? `(×${r.out.n})` : ''}</button>`;
       const btn = row.querySelector('button');
       if (can) btn.addEventListener('click', () => {
@@ -453,21 +456,59 @@ export class UI {
     const wrap = this.el_shelter.querySelector('#shelter-list');
     if (!wrap) return;
     const g = this.game;
+    const shelter = g.shelter;
+    const it = g.inventory;
     wrap.innerHTML = '';
-    for (const u of UPGRADES) {
-      const done = g.shelter.upgrades.includes(u.id);
-      const can = !done && Object.entries(u.needs).every(([k, n]) => g.inventory.count(k) >= n);
+
+    for (const part of REPAIRS) {
+      const st = shelter.stage(part.id);
+      const total = part.stages.length;
+      const done = st >= total;
+      const next = shelter.nextStage(part.id);
+      const can = !done && shelter.canRepair(part.id);
+      const needRows = done ? '<span class="done-label">✓ Complete</span>' :
+        Object.entries(next.needs).map(([k, n]) => {
+          const have = it.count(k);
+          const ok = have >= n;
+          return `<span class="need ${ok ? 'ok' : 'short'}">${ITEMS[k]?.icon || ''} ${have}/${n}</span>`;
+        }).join(' ');
       const row = document.createElement('div');
       row.className = 'craft-row' + (done ? ' done' : (can ? '' : ' disabled'));
-      row.innerHTML = `<div class="cr-left"><span class="ic">${done ? '✓' : '🔧'}</span><span class="cr-name">${u.name}</span></div><div class="cr-needs">${u.rqText}</div><button class="btn" ${done || !can ? 'disabled' : ''}>${done ? 'Done' : 'Build'}</button>`;
+      const progress = '●'.repeat(st) + '○'.repeat(Math.max(0, total - st));
+      row.innerHTML = `
+        <div class="cr-left">
+          <span class="ic">${done ? '✓' : part.icon}</span>
+          <div class="cr-info">
+            <span class="cr-name">${part.name}</span>
+            <span class="cr-stage">${shelter.stageName(part.id)} <span class="dots">${progress}</span></span>
+          </div>
+        </div>
+        <div class="cr-needs">${done ? '' : `<span class="next-stage">Next: ${next.name}</span><br>${needRows}`}</div>
+        <button class="btn" ${done || !can ? 'disabled' : ''}>${done ? 'Done' : 'Repair'}</button>`;
       const btn = row.querySelector('button');
       if (!done && can) btn.addEventListener('click', () => {
-        const r = g.shelter.craft(u.id);
-        if (r.ok) { g.showToast(`Built: ${u.name}`, 'success'); g.audio.play('upgrade'); }
+        const r = shelter.repair(part.id);
+        if (r.ok) {
+          g.audio.play('upgrade');
+          g.showToast(`Repaired: ${part.name} → ${r.next}`, 'success');
+        } else {
+          g.showToast(r.reason || 'Cannot repair', 'warn');
+        }
         this._refreshPanels();
       });
       wrap.appendChild(row);
     }
+
+    // progress bar
+    const fill = this.el_shelter.querySelector('#shelter-progress-fill');
+    const text = this.el_shelter.querySelector('#shelter-progress-text');
+    if (fill && text) {
+      const { done, total } = shelter.allgetherDone();
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      fill.style.width = pct + '%';
+      text.textContent = `${done}/${total} repairs (${pct}%)`;
+    }
+
     const gardenBtn = this.el_shelter.querySelector('#btn-garden');
     if (gardenBtn) gardenBtn.disabled = g.shelter.garden;
   }

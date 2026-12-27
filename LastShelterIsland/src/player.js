@@ -56,13 +56,13 @@ export class Player {
     this.setWeapon('knife');
 
     this.mesh.position.copy(this.pos);
-    this.mesh.position.y = this.pos.y - 1.55;
+    this.mesh.position.y = this.pos.y - CONFIG.player.eyeHeight;
     this.scene.add(this.mesh);
 
     // camera rig
     this.camDistance = 5.2;
     this.camHeight = 2.4;
-    this.camTargetY = 1.55;
+    this.camTargetY = CONFIG.player.eyeHeight;
     this.camPos = new THREE.Vector3();
   }
 
@@ -147,7 +147,7 @@ export class Player {
     }
     this.verticalVel -= CONFIG.gravity * dt;
     this.pos.y += this.verticalVel * dt;
-    const ground = terrainHeight(newX, newZ) + 1.55; // eye height above ground
+    const ground = terrainHeight(newX, newZ) + CONFIG.player.eyeHeight; // eye height above ground
     if (this.pos.y <= ground) { this.pos.y = ground; this.onGround = true; this.verticalVel = 0; }
     else this.onGround = false;
 
@@ -182,7 +182,7 @@ export class Player {
     this.pos.x = newX; this.pos.z = newZ;
 
     // sync mesh (feet at ground)
-    this.mesh.position.set(this.pos.x, this.pos.y - 1.55, this.pos.z);
+    this.mesh.position.set(this.pos.x, this.pos.y - CONFIG.player.eyeHeight, this.pos.z);
     this.mesh.rotation.y = this.yaw;
 
     // animation
@@ -213,7 +213,7 @@ export class Player {
     const yaw = this.yaw;
     const pitch = this.pitch;
     const offX = Math.sin(yaw) * Math.cos(pitch) * -dist;
-    const offY = Math.sin(pitch) * dist + height - 1.55;
+    const offY = Math.sin(pitch) * dist + height - CONFIG.player.eyeHeight;
     const offZ = Math.cos(yaw) * Math.cos(pitch) * -dist;
     let desired = new THREE.Vector3(target.x + offX, target.y + offY, target.z + offZ);
     // clamp above terrain

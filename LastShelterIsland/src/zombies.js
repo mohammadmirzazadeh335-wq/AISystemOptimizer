@@ -7,6 +7,7 @@ import { makeRng, clamp, dist2 } from './util.js';
 import { terrainHeight } from './world.js';
 import { buildHumanoidRig } from './rig.js';
 import { RigAnimator } from './anim.js';
+import { FENCE_PERIMETER } from './shelter.js';
 
 const ZOMBIE_VISUAL = {
   normal:  { scale: 0.98, skin: 0x8a8a68, jacket: 0x424e38, pants: 0x2e3324, boots: 0x241a12, hood: false, cap: false, hair: 0x2a241a },
@@ -152,8 +153,14 @@ export class Zombie {
       const sp = game.shelterZonePos;
       this._target = { x: sp?.x ?? 0, z: sp?.z ?? 6, isPlayer: false, comp: null, siege: true };
       const d = Math.sqrt(Math.pow((sp?.x ?? 0) - this.x, 2) + Math.pow((sp?.z ?? 6) - this.z, 2));
-      // move toward shelter; if very close, stand down
-      if (d < 6) { this._siegeMode = false; this.state = 'patrol'; }
+      // move toward shelter; stand down once they are clear of the mansion
+      const win = game.shelter ? game.shelter.stage('windows') : 0;
+      const door = game.shelter ? game.shelter.stage('door') : 0;
+      const stand = (win >= 2 || door >= 2) ? 10 : door === 1 ? 8 : 6;
+      // a repaired fence also keeps the dead back from the mansion: stand down earlier
+      const fence = game.shelter ? game.shelter.stage('fence') : 0;
+      const fenceStand = fence >= 1 ? Math.max(stand, 12) : stand;
+      if (d < fenceStand) { this._siegeMode = false; this.state = 'patrol'; }
       else { this.state = 'chase'; }
       if (this.attackT > 0) this.attackT -= dt;
       return;
@@ -233,11 +240,24 @@ export class Zombie {
     else if (this.state === 'patrol' && this.patrolTarget) target = this.patrolTarget;
     else return;
 
+    // funnel zombies through the shelter gate when their target is inside the fence
+    const fence = game.shelter ? game.shelter.stage('fence') : 0;
+    if (fence >= 1 && game.shelter) {
+      const inside = game.shelter.inFence(this.x, this.z);
+      if (!inside && game.shelter.inFence(target.x, target.z)) {
+        const gate = { x: 0, z: FENCE_PERIMETER.minZ - 0.6 };
+        const dGate = Math.hypot(gate.x - this.x, gate.z - this.z);
+        if (dGate > 1.6) target = gate;
+      }
+    }
+
     const dx = target.x - this.x, dz = target.z - this.z;
     const dist = Math.sqrt(dx * dx + dz * dz);
     let newX = this.x, newZ = this.z;
     if (dist > 0.5) {
-      const sp = this.state === 'chase' ? this.def.speed * 1.0 : this.def.speed * 0.45;
+      let sp = this.state === 'chase' ? this.def.speed * 1.0 : this.def.speed * 0.45;
+      // reinforced fence: zombies inside the perimeter move slower
+      if (fence >= 2 && game.shelter && game.shelter.inFence(this.x, this.z)) sp *= 0.55;
       newX += (dx / dist) * sp * dt;
       newZ += (dz / dist) * sp * dt;
       this.yaw = Math.atan2(dx, dz);
@@ -245,6 +265,15 @@ export class Zombie {
     // collision with world (buildings/trees)
     const res = game.world.colliders.collide(newX, newZ);
     newX = res.x; newZ = res.z;
+    // fence: block zombie entry except through the gate corridor (x -2.5..2.5 at the north edge)
+    if (fence >= 1 && game.shelter) {
+      const insBefore = game.shelter.inFence(this.x, this.z);
+      const insAfter = game.shelter.inFence(newX, newZ);
+      if (!insBefore && insAfter) {
+        const throughGate = newX >= FENCE_PERIMETER.gateHalf * -1 && newX <= FENCE_PERIMETER.gateHalf && this.z <= FENCE_PERIMETER.minZ && newZ > FENCE_PERIMETER.minZ;
+        if (!throughGate) { newX = this.x; newZ = this.z; }
+      }
+    }
     this.x = newX; this.z = newZ;
     this.mesh.position.set(this.x, terrainHeight(this.x, this.z), this.z);
     this.mesh.rotation.y = this.yaw;

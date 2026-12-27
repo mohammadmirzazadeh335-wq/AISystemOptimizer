@@ -45,8 +45,8 @@ export class Weather {
 
   // get t = time of day, 0..1 where 0/1 = dawn/dusk, 0.5=noon
   get t() { return this.time; }
-  get isNight() { return this.time < 0.08 || this.time > 0.92 || this.time > 1.05; }
 
+  // single source of truth: night when dawn (0) or dusk (1) are within 0.06
   isNight() { return this.time < 0.06 || this.time > 0.94; }
 
   cycle(dt) {

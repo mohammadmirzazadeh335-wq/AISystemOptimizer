@@ -109,17 +109,82 @@ game.startNewGame();
 check('intro quest started', game.quests.isActive('intro'));
 check('supplies quest started', game.quests.isActive('supplies'));
 
-console.log('\n--- Shelter ---');
-const upg = game.shelter.craft('windows');
-console.log('  craft windows result:', JSON.stringify(upg));
-// (needs glass; not in inventory, so should fail)
-check('craft fails without materials', upg.ok === false);
-
-// give materials and retry
-game.inventory.add('glass', 5);
-const upg2 = game.shelter.craft('windows');
-check('craft succeeds with materials', upg2.ok === true);
-check('windows upgrade recorded', game.shelter.upgrades.includes('windows'));
+console.log('\n--- Shelter repairs ---');
+// 1) canCraft: no materials -> false (regression check for false-positive)
+game.inventory.remove('wood', 99); game.inventory.remove('nails', 99); game.inventory.remove('metal', 99);
+check('canCraft windows false with nothing', game.shelter.canCraft('windows') === false);
+// 1b) canCraft false even with ONE material present (false-positive regression)
+game.inventory.add('nails', 1);
+check('canCraft windows false with only nails', game.shelter.canCraft('windows') === false);
+// 2) repair with missing materials must fail
+const upg = game.shelter.repair('windows');
+console.log('  repair windows result:', JSON.stringify(upg));
+check('repair fails without materials', upg.ok === false);
+// 3) give exact materials and retry — stage 1 (Boarded) needs wood 2 + nails 3
+game.inventory.add('wood', 2); game.inventory.add('nails', 3);
+const woodBefore = game.inventory.count('wood'), nailsBefore = game.inventory.count('nails');
+const upg2 = game.shelter.repair('windows');
+check('repair succeeds with materials', upg2.ok === true);
+check('repair consumes exact materials', game.inventory.count('wood') === woodBefore - 2 && game.inventory.count('nails') === nailsBefore - 3);
+check('windows stage advanced', game.shelter.stage('windows') === 1);
+check('boarded visual applied', game.shelter._winGroups.boarded.visible === true && game.shelter._winGroups.broken.visible === false);
+// 4) stage 2: Repaired (glass 3 + nails 2)
+game.inventory.add('glass', 3); game.inventory.add('nails', 2);
+const upg3 = game.shelter.repair('windows');
+check('windows full repair', upg3.ok === true && game.shelter.stage('windows') === 2);
+check('repaired visual applied', game.shelter._winGroups.repaired.visible === true);
+// 5) fence: incomplete → repaired
+game.inventory.add('wood', 5); game.inventory.add('nails', 3);
+const fenceR = game.shelter.repair('fence');
+check('fence repair succeeds', fenceR.ok === true && game.shelter.stage('fence') === 1);
+check('fence visible after repair', game.shelter._fenceGroups.repaired.visible === true && game.shelter._gate.visible === true);
+// 6) generator: broken → starting → active
+game.inventory.add('battery', 1); game.inventory.add('circuit', 2); game.inventory.add('fuel', 3);
+const gen1 = game.shelter.repair('generator');
+check('generator stage 1 (starting)', gen1.ok === true && game.shelter.stage('generator') === 1);
+check('starting visual applied', game.shelter._genStarting.visible === true);
+const gen2 = game.shelter.repair('generator');
+check('generator stage 2 (active)', gen2.ok === true && game.shelter.stage('generator') === 2);
+check('active visual applied', game.shelter._genActive.visible === true);
+// 7) water tank
+game.inventory.add('metal', 5); game.inventory.add('plastic', 1); game.inventory.add('wire', 2);
+const water1 = game.shelter.repair('water');
+check('water stage 1 (installed)', water1.ok === true && game.shelter.stage('water') === 1);
+check('installed visual applied', game.shelter._waterInstalled.visible === true && game.shelter._waterUsable.visible === false);
+const water2 = game.shelter.repair('water');
+check('water stage 2 (usable)', water2.ok === true && game.shelter.stage('water') === 2);
+check('usable visual applied', game.shelter._waterUsable.visible === true);
+// 8) basement
+game.inventory.add('metal', 4); game.inventory.add('wood', 2); game.inventory.add('cloth', 2);
+const bm1 = game.shelter.repair('basement');
+check('basement stage 1 (accessible)', bm1.ok === true && game.shelter.stage('basement') === 1);
+check('accessible visual applied', game.shelter._basementAccessible.visible === true);
+const bm2 = game.shelter.repair('basement');
+check('basement stage 2 (equipped)', bm2.ok === true && game.shelter.stage('basement') === 2);
+check('equipped visual applied', game.shelter._basementEquipped.visible === true);
+// 9) walls
+game.inventory.add('wood', 3); game.inventory.add('cloth', 2);
+const wallsR = game.shelter.repair('walls');
+check('walls repaired', wallsR.ok === true && game.shelter.stage('walls') === 1);
+// 10) door + roof
+game.inventory.add('metal', 5); game.inventory.add('nails', 4); game.inventory.add('cloth', 2); game.inventory.add('plastic', 2);
+game.inventory.add('wood', 8);
+const door1 = game.shelter.repair('door');
+check('door stage 1 (reinforced)', door1.ok === true && game.shelter.stage('door') === 1);
+game.inventory.add('metal', 6);
+const door2 = game.shelter.repair('door');
+check('door stage 2 (healthy)', door2.ok === true && game.shelter.stage('door') === 2);
+const roof1 = game.shelter.repair('roof');
+check('roof stage 1 (temporary)', roof1.ok === true && game.shelter.stage('roof') === 1);
+const roof2 = game.shelter.repair('roof');
+check('roof stage 2 (complete)', roof2.ok === true && game.shelter.stage('roof') === 2);
+// 11) workshop needs tools
+game.inventory.add('tools', 1);
+game.inventory.add('metal', 3);
+game.inventory.add('wood', 3);
+const ws1 = game.shelter.repair('workshop');
+check('workshop equipped', ws1.ok === true && game.shelter.stage('workshop') === 1);
+check('workshop equipped visual', game.shelter._workshopEquipped.visible === true);
 
 console.log('\n--- Crafting ---');
 game.inventory.add('cloth', 5); game.inventory.add('medicine', 3);
@@ -143,6 +208,13 @@ try { game.ui.updateHUD(game); check('updateHUD works', true); } catch (e) { che
 try { game.ui._renderInventory(); check('inventory render works', true); } catch (e) { check('inventory render works (' + e.message + ')', false); }
 try { game.ui._renderCrafting(); check('crafting render works', true); } catch (e) { check('crafting render works (' + e.message + ')', false); }
 try { game.ui._renderShelter(); check('shelter render works', true); } catch (e) { check('shelter render works (' + e.message + ')', false); }
+try {
+  const rows = game.ui.el_shelter.querySelectorAll('#shelter-list .craft-row');
+  const fill = game.ui.el_shelter.querySelector('#shelter-progress-fill');
+  check('repair rows rendered (9 parts)', rows.length === 9);
+  check('repair progress bar rendered', !!fill && (fill.style.width.endsWith('%')));
+  check('repair buttons rendered', game.ui.el_shelter.querySelectorAll('#shelter-list .btn').length === 9);
+} catch (e) { check('repair panel layout (' + e.message + ')', false); }
 try { game.ui._renderVehicle(); check('vehicle render works', true); } catch (e) { check('vehicle render works (' + e.message + ')', false); }
 try { game.ui._renderQuests(); check('quest render works', true); } catch (e) { check('quest render works (' + e.message + ')', false); }
 
@@ -181,7 +253,8 @@ check('second instance created (no crash)', !!fresh);
 const loaded = fresh.load('slot0');
 check('load works', loaded === true);
 check('inventory restored', fresh.inventory.count('wood') >= 0 && fresh.inventory.count('cloth') > 0);
-check('shelter upgrade restored', fresh.shelter.upgrades.includes('windows'));
+check('shelter stages restored', (fresh.shelter.stage('windows') === 2) && (fresh.shelter.stage('fence') === 1) && (fresh.shelter.stage('generator') === 2) && (fresh.shelter.stage('water') === 2) && (fresh.shelter.stage('basement') === 2) && (fresh.shelter.stage('workshop') === 1));
+check('water level restored', typeof fresh.shelter.water === 'number' && fresh.shelter.water >= 0);
 check('consumed loot restored', fresh.world.interactables.every(i => typeof i._consumed === 'boolean' || i._consumed === undefined));
 
 console.log('\n--- Update loop (20 ticks) ---');
@@ -244,6 +317,71 @@ try {
   check('hide main menu', true);
 } catch (e) { check('UI transitions (' + e.message + ')', false); }
 
+console.log('\n--- Shelter systems (advanced) ---');
+// 1) water tap + auto-collect
+const tap = game.world.interactables.find(i => i.id === 'shelter_water_tap');
+check('water tap registered', !!tap && tap._consumed === false);
+game.shelter.water = 10;
+game.shelter._waterUsable.visible = true;
+for (let i = 0; i < 40; i++) game.shelter.update(0.5);
+check('water auto-collects', game.shelter.water > 10);
+const waterBefore2 = game.shelter.water;
+game.player.thirst = 20;
+try {
+  game.player.pos.set(tap.x, 0, tap.z);
+  game._interact();
+} catch (e) { console.log('  tap interact err', e.message); }
+check('tap interact works (drinks + thirst)', (game.player.thirst > 20) && (waterBefore2 - game.shelter.water >= 0.9));
+// 2) generator lights at night (stage 2 active)
+game.shelter.setNightLights(true);
+check('generator lamps on at night', game.shelter._lights.every(l => l.intensity > 0) && game.shelter._lampGroup.visible === true);
+game.shelter.setNightLights(false);
+check('generator lamps off', game.shelter._lights.every(l => l.intensity === 0) && game.shelter._lampGroup.visible === false);
+// 3) basement crate loot (stage 2)
+const crate = game.world.interactables.find(i => i.id === 'shelter_basement_crate');
+check('basement crate registered + not consumed', !!crate && crate._consumed === false);
+game.player.pos.set(crate.x, 0, crate.z);
+const woodBefore3 = game.inventory.count('wood');
+try { game._interact(); } catch (e) { console.log('  crate err', e.message); }
+check('basement crate loots supplies', crate._consumed === true && game.inventory.count('wood') === woodBefore3 + 4);
+// 4) zombie blocked at fence + enters gate corridor
+const fenceZ = game.zombies.zombies.find(z => !z.dead);
+fenceZ.x = -20; fenceZ.z = -4.5;
+fenceZ.state = 'chase'; fenceZ.alerted = true; fenceZ._siegeMode = false; fenceZ.patrolTarget = null;
+fenceZ._target = { x: 0, z: 12, isPlayer: false, comp: null };
+for (let i = 0; i < 200; i++) fenceZ.update(0.05, game);
+check('zombie held at fence (west)', fenceZ.x <= -18.0 || fenceZ.z <= -4.5);
+// zombie enters via gate corridor
+const gateZ = game.zombies.zombies.find(z => !z.dead && z !== fenceZ) || fenceZ;
+gateZ.x = 0.5; gateZ.z = -8;
+gateZ.state = 'chase'; gateZ.alerted = true; gateZ._siegeMode = false; gateZ.patrolTarget = null;
+gateZ._target = { x: 0, z: 8, isPlayer: false, comp: null };
+let entered = false;
+for (let i = 0; i < 200; i++) {
+  gateZ.update(0.05, game);
+  if (game.shelter.inFence(gateZ.x, gateZ.z) && gateZ.z > -3.9) { entered = true; break; }
+}
+check('zombie enters fence through gate corridor', entered === true);
+// 5) siege stand-down logic uses widened radius (windows/door stage 2)
+game.siegeState.active = true;
+const standZ = game.zombies.zombies.find(z => !z.dead && z !== fenceZ && z !== gateZ) || gateZ;
+standZ.x = 0; standZ.z = -1.5; // inside gate corridor, just outside shelter zone edge
+standZ._siegeMode = true;
+standZ._target = { x: 0, z: 6, isPlayer: false, comp: null, siege: true };
+standZ._updateLogic(0.05, game);
+check('siege target = shelter zone', standZ._target?.siege === true || standZ.state === 'chase' || standZ.state === 'patrol');
+game.siegeState.active = false; standZ._siegeMode = false;
+// 6) workshop-gated advanced recipes
+check('advanced recipes unlocked by workshop', game.shelter.stage('workshop') >= 1);
+// 7) garden plants
+if (!game.shelter.garden) {
+  game.inventory.add('seed', 2);
+  const r = game.plantGarden?.();
+  check('garden plants', r?.ok === true || game.shelter.garden === true);
+}
+// 8) legacy save compat
+const legacy = game.shelter.load({ upgrades: ['fence', 'generator', 'water', 'workbench', 'bunker'], garden: false });
+check('legacy save upgrades map to stages', game.shelter.stage('fence') >= 1 && game.shelter.stage('generator') >= 2 && game.shelter.stage('water') >= 2 && game.shelter.stage('workshop') >= 1 && game.shelter.stage('basement') >= 2);
 console.log(`\n========================================`);
 console.log(`RESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

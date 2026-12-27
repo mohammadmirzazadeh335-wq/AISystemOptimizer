@@ -62,7 +62,7 @@ export class Game {
     this.siegeState = { active: false };
     // player at shelter
     this.player = new Player(this.scene, this);
-    this.player.pos.set(0, terrainHeight(0, 0) + 1.55, 0);
+    this.player.pos.set(0, terrainHeight(0, 0) + CONFIG.player.eyeHeight, 0);
     this.companions = new CompanionManager(this.scene, this);
     this.zombies = new ZombieManager(this.scene, this, ZombieManager.generateSpawns(ZONES));
     // van in garage + pickup truck at the industrial yard
@@ -264,6 +264,10 @@ export class Game {
       // interiors: door animation + collider management
       this._updateInteriors(dt);
 
+      // shelter repairs: water fill, generator blink, lights
+      this.shelter?.update(dt);
+      this.shelter?.setNightLights(this.isNight());
+
       // quest auto-sync
       this.quests.syncFromGame();
 
@@ -415,6 +419,18 @@ export class Game {
     if (it.locked && !this.inventory.has('key', 1)) {
       this.showToast(`Locked — need a Door Key (${it.name})`, 'warn');
       this.audio.play('ui');
+      return;
+    }
+    if (it.type === 'water_tap') {
+      const r = this.shelter?.drink();
+      if (r?.ok) {
+        this.audio?.play('pickup');
+        this.showToast(`Drank rainwater — thirst +45 (tank: ${Math.floor(r.water)}/${this.shelter.waterMax})`, 'success');
+      } else {
+        this.showToast(r?.reason || 'Water tap unavailable', 'warn');
+        this.audio?.play('ui');
+      }
+      this.player.interactAnim?.();
       return;
     }
     if (it.type === 'loot') {
@@ -659,7 +675,7 @@ export class Game {
     this.inventory.add('knife', 1);
     this.shelter = new Shelter(this);
     // rebuild player
-    this.player.pos.set(0, terrainHeight(0, 0) + 1.55, 0);
+    this.player.pos.set(0, terrainHeight(0, 0) + CONFIG.player.eyeHeight, 0);
     this.player.yaw = Math.PI;
     this.player.health = CONFIG.player.maxHealth; this.player.hunger = 75; this.player.thirst = 80; this.player.stamina = 100;
     this.player.flashlightOn = false;

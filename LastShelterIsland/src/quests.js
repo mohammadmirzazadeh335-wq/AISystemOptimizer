@@ -140,7 +140,8 @@ export class QuestSystem {
     return true;
   }
 
-  complete(id) {
+  // (renamed from `complete` to avoid shadowing the `complete` array)
+  completeQuest(id) {
     const q = this.quests.find(q => q.id === id);
     if (!q || q.state !== 'active') return;
     q.state = 'complete';
@@ -163,7 +164,7 @@ export class QuestSystem {
     q.progress[idx] = Math.min(obj.target, (q.progress[idx] || 0) + delta);
     const done = q.objectives.every((o, i) => q.progress[i] >= o.target);
     this.game.questsChanged?.();
-    if (done) this.complete(id);
+    if (done) this.completeQuest(id);
   }
 
   setProgress(id, objectiveId, value) {
@@ -175,7 +176,7 @@ export class QuestSystem {
     q.progress[idx] = Math.min(obj.target, value);
     const done = q.objectives.every((o, i) => q.progress[i] >= o.target);
     this.game.questsChanged?.();
-    if (done) this.complete(id);
+    if (done) this.completeQuest(id);
   }
 
   // auto-track based on game state (items, upgrades, etc.)
@@ -194,10 +195,10 @@ export class QuestSystem {
         g.quests.setProgress('pharmacy', 'medicine', inv.count('medicine') > 0 ? 1 : 0);
       }
       if (q.id === 'shelter') {
-        g.quests.setProgress('shelter', 'upgrades', g.shelter.upgrades.length);
+        g.quests.setProgress('shelter', 'upgrades', g.shelter.doneRepairs ? g.shelter.doneRepairs() : 0);
       }
       if (q.id === 'generator') {
-        const done = g.shelter.upgrades.includes('generator') ? 1 : 0;
+        const done = g.shelter.stage && g.shelter.stage('generator') >= 2 ? 1 : 0;
         g.quests.setProgress('generator', 'gen', done);
       }
       if (q.id === 'van') {
@@ -205,7 +206,7 @@ export class QuestSystem {
         g.quests.setProgress('van', 'engine_repair', g.van.repaired ? 1 : 0);
       }
       if (q.id === 'fence') {
-        g.quests.setProgress('fence', 'fence', g.shelter.upgrades.includes('fence') ? 1 : 0);
+        g.quests.setProgress('fence', 'fence', g.shelter.stage && g.shelter.stage('fence') >= 1 ? 1 : 0);
       }
       if (q.id === 'ammo') {
         g.quests.setProgress('ammo', 'ammo', inv.count('ammo'));

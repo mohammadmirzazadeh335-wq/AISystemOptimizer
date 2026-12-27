@@ -556,31 +556,31 @@ export class World {
     // Workshop (right of mansion)
     this.workshop = this._building(11, 2, 6, 6, 3.2, { mat: this.mats.metal, windows: 4, lit: false });
     // loot near mansion
-    this._loot('loot_shelter', 0, 6, [
-      { item: 'wood', n: 6 }, { item: 'metal', n: 5 }, { item: 'cloth', n: 4 },
+    this._loot('loot_shelter', 0, 4.4, [
+      { item: 'wood', n: 6 }, { item: 'metal', n: 5 }, { item: 'cloth', n: 4 }, { item: 'nails', n: 4 },
       { item: 'water', n: 3 }, { item: 'food', n: 3 }, { item: 'medicine', n: 2 },
       { item: 'flashlight', n: 1 }, { item: 'knife', n: 1 },
     ], 'Wardrobe');
     this._loot('loot_garage_tools', -12.5, 4.5, [
-      { item: 'metal', n: 8 }, { item: 'plastic', n: 5 }, { item: 'wire', n: 4 },
+      { item: 'metal', n: 8 }, { item: 'plastic', n: 5 }, { item: 'wire', n: 4 }, { item: 'nails', n: 5 },
       { item: 'circuit', n: 1 }, { item: 'battery', n: 3 }, { item: 'tools', n: 1 },
     ], 'Garage Stash');
     this._loot('loot_workshop', 10.5, 5, [
-      { item: 'wood', n: 8 }, { item: 'metal', n: 8 }, { item: 'cloth', n: 6 },
+      { item: 'wood', n: 8 }, { item: 'metal', n: 8 }, { item: 'cloth', n: 6 }, { item: 'nails', n: 5 },
       { item: 'wire', n: 5 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 2 },
     ], 'Workshop');
     // bed (companion rest zone) — inside yard
     this.bed = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 1.2), this.mats.woodDark);
-    this.bed.position.set(2, terrainHeight(2, 5) + 0.25, 5);
+    this.bed.position.set(2.5, terrainHeight(2.5, 4.3) + 0.25, 4.3);
     this.scene.add(this.bed);
     // --- Phase 2 shelter parts: pool, storage shed, kitchen hut, labels ---
     // Pool (decorative, in front of mansion)
-    this._pool(4, 14);
+    this._pool(6, 22.5);
     // Storage shed
     this._building(-11, 12, 5, 5, 3.0, { mat: this.mats.woodDark, windows: 2, lit: false });
     this._label('STORAGE', -11, 12, 4.6, '#d8c8a8');
     this._chest('loot_storage', -11, 15, [
-      { item: 'wood', n: 6 }, { item: 'metal', n: 5 }, { item: 'food', n: 4 }, { item: 'water', n: 3 },
+      { item: 'wood', n: 6 }, { item: 'metal', n: 5 }, { item: 'food', n: 4 }, { item: 'water', n: 3 }, { item: 'nails', n: 4 },
     ], 'Storage Shed');
     // Kitchen annex (small building to the left)
     this._building(11, 12, 6, 6, 3.0, { mat: this.mats.buildingC, windows: 5, lit: false });
@@ -590,7 +590,7 @@ export class World {
     this._label('GARAGE', -13, 2, 5.0, '#cfe4e0');
     this._label('WORKSHOP', 11, 2, 4.6, '#cfe4e0');
     // garden zone marker
-    this._label('GARDEN', -4, 16, 4.4, '#a8e0a8');
+    this._label('GARDEN', -5, 22.5, 4.4, '#a8e0a8');
   }
 
   _pool(cx, cz) {

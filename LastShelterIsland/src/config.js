@@ -39,23 +39,23 @@ export const ZONE_DEFS = [
 // Extra buildings scattered around the island (Phase 2 expansion)
 export const NEW_BUILDINGS = [
   { id: 'radio',   name: 'Radio Station',     story: 'Old radio tower, still buzzing.', cx: -52, cz: -18, w: 6,  d: 6,  h: 7.5, mat: 'metal', windows: 4,  lit: true,
-    loot: [{ item: 'wire', n: 8 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 3 }, { item: 'key', n: 1 }] },
+    loot: [{ item: 'wire', n: 8 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 3 }, { item: 'key', n: 1 }, { item: 'nails', n: 6 }] },
   { id: 'village', name: 'Port Haven',        story: 'A small coastal village of houses.', cx: -44, cz: 16, w: 12, d: 8, h: 4.0, mat: 'buildingA', windows: 6, lit: false,
     loot: [{ item: 'food', n: 8 }, { item: 'water', n: 8 }, { item: 'cloth', n: 6 }, { item: 'medicine', n: 2 }] },
   { id: 'fire',    name: 'Fire Station',      story: 'Empty. The hose is still coiled.', cx: -22, cz: -18, w: 8,  d: 6,  h: 3.8, mat: 'buildingC', windows: 3, lit: true,
-    loot: [{ item: 'metal', n: 6 }, { item: 'cloth', n: 4 }, { item: 'water', n: 4 }] },
+    loot: [{ item: 'metal', n: 6 }, { item: 'cloth', n: 4 }, { item: 'water', n: 4 }, { item: 'nails', n: 3 }] },
   { id: 'farm',    name: 'Old Farm',          story: 'Fields overgrown with weeds.', cx: -24, cz: 26, w: 9,  d: 6,  h: 3.4, mat: 'buildingA', windows: 3, lit: false,
     loot: [{ item: 'seed', n: 5 }, { item: 'food', n: 6 }, { item: 'water', n: 5 }, { item: 'wood', n: 8 }] },
   { id: 'water',   name: 'Water Treatment',   story: 'Pumps hum quietly.', cx: -38, cz: -30, w: 8,  d: 6,  h: 4.2, mat: 'metal', windows: 4, lit: true,
-    loot: [{ item: 'metal', n: 8 }, { item: 'wire', n: 5 }, { item: 'water', n: 8 }] },
+    loot: [{ item: 'metal', n: 8 }, { item: 'wire', n: 5 }, { item: 'water', n: 8 }, { item: 'nails', n: 4 }] },
   { id: 'tunnel',  name: 'Underground Tunnel', story: 'A sealed utility crawlspace.', cx: 36, cz: 22, w: 6,  d: 6,  h: 3.0, mat: 'buildingB', windows: 1, lit: false, locked: true,
-    loot: [{ item: 'metal', n: 10 }, { item: 'plastic', n: 6 }, { item: 'circuit', n: 2 }] },
+    loot: [{ item: 'metal', n: 10 }, { item: 'plastic', n: 6 }, { item: 'circuit', n: 2 }, { item: 'nails', n: 5 }] },
   { id: 'hotel',   name: 'Coral Hotel',       story: 'A faded seaside hotel.', cx: -32, cz: 40, w: 14, d: 9,  h: 5.0, mat: 'buildingC', windows: 10, lit: false, locked: true, interiorId: 'hotel',
     loot: [{ item: 'cloth', n: 8 }, { item: 'medicine', n: 3 }, { item: 'food', n: 6 }, { item: 'water', n: 6 }] },
   { id: 'research', name: 'Research Center',  story: 'The outbreak started in this lab.', cx: 62, cz: -14, w: 10, d: 9, h: 5.2, mat: 'whiteMetal', windows: 6, lit: true, interiorId: 'research',
     loot: [{ item: 'circuit', n: 4 }, { item: 'battery', n: 3 }, { item: 'wire', n: 8 }, { item: 'medicine', n: 4 }, { item: 'note', n: 2 }] },
   { id: 'power',   name: 'Power Station',     story: 'Old power plant, humming.', cx: 16, cz: -48, w: 9,  d: 8,  h: 4.6, mat: 'buildingC', windows: 4, lit: true,
-    loot: [{ item: 'metal', n: 10 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 4 }, { item: 'note', n: 1 }] },
+    loot: [{ item: 'metal', n: 10 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 4 }, { item: 'note', n: 1 }, { item: 'fuel', n: 5 }, { item: 'nails', n: 4 }] },
   { id: 'camp',    name: 'Forest Camp',       story: 'A small camp: what was left of a crew.', cx: -28, cz: -44, w: 6, d: 6, h: 3.0, mat: 'woodDark', windows: 2, lit: false,
     loot: [{ item: 'food', n: 5 }, { item: 'water', n: 6 }, { item: 'wood', n: 6 }, { item: 'cloth', n: 3 }, { item: 'note', n: 1 }] },
 ];
@@ -64,6 +64,7 @@ export const ISLAND_RADIUS = 96;
 
 export const ITEMS = {
   wood:        { name: 'Wood',          type: 'material', icon: '🪵', stack: 99, desc: 'Basic timber' },
+  nails:       { name: 'Nails',         type: 'material', icon: '🔩', stack: 99, desc: 'Straight steel nails' },
   metal:       { name: 'Metal Scrap',   type: 'material', icon: '🔩', stack: 99, desc: 'Rusted metal' },
   plastic:     { name: 'Plastic',       type: 'material', icon: '🧴', stack: 99, desc: 'Lightweight plastic' },
   cloth:       { name: 'Cloth',         type: 'material', icon: '🧵', stack: 99, desc: 'Torn fabric' },
@@ -101,19 +102,62 @@ export const RECIPES = [
   { id: 'rifle',     name: 'Rifle',        icon: '🎯', q: 1, needs: { metal: 5, circuit: 1, wire: 2 }, out: { item: 'rifle', n: 1 }, research: 2 },
   { id: 'antidote',  name: 'Antidote',     icon: '💉', q: 1, needs: { medicine: 2, cloth: 1 }, out: { item: 'antidote', n: 1 }, research: 1 },
   { id: 'armor',     name: 'Armor Plate',  icon: '🛡', q: 1, needs: { metal: 3, cloth: 2 }, out: { item: 'armor', n: 1 }, research: 2 },
+  { id: 'tools',     name: 'Multitool',    icon: '🛠', q: 1, needs: { metal: 2, wire: 1 }, out: { item: 'tools', n: 1 } },
+  // advanced recipes — require the workshop to be equipped
+  { id: 'adv_medkit', name: 'Advanced Medkit', icon: '🩹', q: 1, needs: { medicine: 2, cloth: 2 }, out: { item: 'medkit', n: 1 }, workshop: true, desc: 'High-grade field kit' },
+  { id: 'adv_armor',  name: 'Reinforced Armor', icon: '🛡', q: 1, needs: { metal: 4, cloth: 3 }, out: { item: 'armor', n: 1 }, workshop: true, desc: 'Reinforced plate' },
+];
+
+// ---------- Shelter Repairs (Raven Mansion) ----------
+// parts with staged repairs; stage index 0 = broken/not-built (initial)
+export const REPAIRS = [
+  { id: 'windows',  icon: '🪟', name: 'Windows',    desc: 'Broken, boarded, or repaired glass',
+    stages: [
+      { name: 'Boarded',  needs: { wood: 2, nails: 3 } },
+      { name: 'Repaired', needs: { glass: 3, nails: 2 } },
+    ] },
+  { id: 'door',     icon: '🚪', name: 'Door',       desc: 'Reinforced mansion door',
+    stages: [
+      { name: 'Reinforced', needs: { metal: 3, nails: 2 } },
+      { name: 'Healthy',   needs: { metal: 2, cloth: 2 } },
+    ] },
+  { id: 'roof',     icon: '🏚', name: 'Roof',       desc: 'Tarped, replaced, or rebuilt roof',
+    stages: [
+      { name: 'Temporary', needs: { wood: 4, plastic: 2 } },
+      { name: 'Complete',  needs: { wood: 3, metal: 2 } },
+    ] },
+  { id: 'walls',    icon: '🧱', name: 'Walls',      desc: 'Cracked, patched, or repaired',
+    stages: [
+      { name: 'Repaired',  needs: { wood: 3, cloth: 2 } },
+    ] },
+  { id: 'fence',    icon: '🚧', name: 'Fence',      desc: 'Perimeter fence blocking the dead',
+    stages: [
+      { name: 'Repaired',   needs: { wood: 5, nails: 3 } },
+      { name: 'Reinforced', needs: { metal: 3, nails: 4 } },
+    ] },
+  { id: 'generator', icon: '⚡', name: 'Generator',  desc: 'Perimeter generator & lights',
+    stages: [
+      { name: 'Starting', needs: { battery: 1, circuit: 1 } },
+      { name: 'Active',   needs: { fuel: 3, circuit: 1 } },
+    ] },
+  { id: 'water',    icon: '💧', name: 'Water Tank',  desc: 'Rainwater collection & tap',
+    stages: [
+      { name: 'Installed', needs: { metal: 3, plastic: 1 } },
+      { name: 'Usable',   needs: { metal: 2, wire: 2 } },
+    ] },
+  { id: 'workshop', icon: '🛠', name: 'Workshop',    desc: 'Equipped tool bench (advanced crafting)',
+    stages: [
+      { name: 'Equipped', needs: { wood: 3, metal: 3, tools: 1 } },
+    ] },
+  { id: 'basement', icon: '🪖', name: 'Basement',    desc: 'Secured storage hatch & supplies',
+    stages: [
+      { name: 'Accessible', needs: { metal: 2, wood: 2 } },
+      { name: 'Equipped',   needs: { metal: 2, cloth: 2 } },
+    ] },
 ];
 
 // Shelter upgrades
-export const UPGRADES = [
-  { id: 'windows',    name: 'Install New Windows', needs: { glass: 3 }, rqText: '3 Glass', effect: 'windows' },
-  { id: 'roof',       name: 'Repair Roof',         needs: { wood: 4, plastic: 1 }, rqText: '4 Wood, 1 Plastic', effect: 'roof' },
-  { id: 'door',       name: 'Reinforce Door',      needs: { metal: 3 }, rqText: '3 Metal Scrap', effect: 'door' },
-  { id: 'fence',      name: 'Build Perimeter Fence', needs: { wood: 5, metal: 2 }, rqText: '5 Wood, 2 Metal', effect: 'fence' },
-  { id: 'generator',  name: 'Generator & Lights',  needs: { circuit: 1, battery: 2, metal: 2 }, rqText: '1 Circuit, 2 Battery, 2 Metal', effect: 'generator' },
-  { id: 'water',      name: 'Rainwater Collection', needs: { metal: 2, glass: 2 }, rqText: '2 Metal, 2 Glass', effect: 'water' },
-  { id: 'workbench',  name: 'Workshop',            needs: { wood: 3, metal: 2, wire: 1 }, rqText: '3 Wood, 2 Metal, 1 Wire', effect: 'workbench' },
-  { id: 'bunker',     name: 'Reinforced Bunker',   needs: { metal: 4, cloth: 2 }, rqText: '4 Metal, 2 Cloth', effect: 'bunker' },
-];
+
 
 // Van parts
 export const VAN_UPGRADES = [
