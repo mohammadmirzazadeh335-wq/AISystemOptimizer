@@ -92,3 +92,19 @@ html.reduce-fx .c4-cell.win { animation: none; outline: 3px solid #fff; }
 .fav-toggle:hover { transform: scale(1.08); color: var(--banana); }
 .fav-toggle.on { color: var(--banana); background: rgba(255,225,53,.14); border-color: rgba(255,225,53,.45); }
 .fav-toggle.on .icon { fill: currentColor; }
+
+/* Game Center details view */
+.gc-hero { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.gc-hero .gc-cover { width: 220px; height: 130px; border-radius: 16px; display: grid; place-items: center; position: relative; overflow: hidden; flex: none; box-shadow: 0 14px 40px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.08); }
+.gc-hero .gc-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gc-hero .gc-cover .icon { width: 56px; height: 56px; }
+.gc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.gc-grid .card, .app-content > .card { min-width: 0; }
+.kv span { color: var(--text-3); }
+.kv b { font-weight: 500; color: var(--text); text-align: left; word-break: break-word; }
+.game-card .cover[data-details] { display: grid; }
+.game-card h4 { cursor: default; }
+@media (max-width: 560px) {
+  .gc-hero .gc-cover { width: 100%; height: 150px; }
+  .kv { grid-template-columns: 1fr; gap: 2px; }
+}

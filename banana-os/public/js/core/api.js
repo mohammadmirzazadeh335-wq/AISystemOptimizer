@@ -23,6 +23,7 @@ async function request(method, path, body) {
     if (!res.ok) {
       const err = new Error(data?.error || `HTTP ${res.status}`);
       err.status = res.status;
+      err.status = res.status;
       throw err;
     }
     return data;

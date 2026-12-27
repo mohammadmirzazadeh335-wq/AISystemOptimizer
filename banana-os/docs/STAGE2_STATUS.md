@@ -1,4 +1,6 @@
-# Banana OS – Stage 2 status (after Stage 2.6)
+# Banana OS – Stage 2 status (after Stage 2.7)
+
+The full audit is in `docs/STAGE2_FINAL_REPORT.md`; the plan is in `docs/ROADMAP.md`.
 
 Honest record of what Stage 2 delivers. Status values:
 **Implemented** (code exists), **Tested** (verified by an automated unit test or a browser check),
@@ -8,7 +10,7 @@ Honest record of what Stage 2 delivers. Status values:
 
 ```bash
 cd banana-os
-npm test                 # unit tests (node --test): 75 tests
+npm test                 # unit tests (node --test): 85 tests
 npm start                # http://localhost:8080  (HOST=0.0.0.0, PORT=8080)
 npm run test:browser     # optional browser checks (needs puppeteer-core and CHROME_PATH)
 ```
@@ -47,7 +49,10 @@ Requirements: Node 18.15 or newer. No npm dependencies for the app itself.
 | Terminal | Built-in commands, unknown command refused | Browser |
 | Media Player | Lists and decodes files in ~/Music | Browser (decode duration checked) |
 | Chrome launcher | Honest "not installed" status | Browser |
-| Game Center | Favourites, Recently played | Browser (favourite toggle); recent list in code |
+| Game Center | Library cards, details, search and filter, favourites | Browser: `tests/browser/gameCenter.mjs` (20 checks) |
+| Game Center | Personal games: add, edit, cover, remove; persist after reload | `tests/gameLibrary.test.js`; browser |
+| Game Center | `.exe` entries: file check on disk; "Cannot run yet" | `tests/fsStat.test.js`; browser |
+| Game Center | Per-game settings and control notes persist; labelled Not available | Browser |
 
 ## PARTIAL (works with a stated gap)
 
@@ -60,6 +65,7 @@ Requirements: Node 18.15 or newer. No npm dependencies for the app itself.
 | File Manager preview | Text, image, media and "no preview" paths in code | Not separately browser-tested per file type in this stage |
 | File Manager drag & drop | Drop on a folder moves the file | Drop on Favourites and drag from outside the window are not tested |
 | Chess | Engine and both modes; keyboard selection | Gamepad path not browser-tested |
+| Game Center | Running games: built-in arcade only; personal web games open in their own window (some sites refuse to load in a frame); `.exe` cannot run yet | Needs Wine/Proton (real OS) |
 | Performance Center | Live charts and N/A values | Temperatures and GPU depend on the machine; not all values were verified on this machine |
 | Responsive | Six sizes checked for bounds | Layout was checked for overflow, not for every control's usability |
 
@@ -67,11 +73,8 @@ Requirements: Node 18.15 or newer. No npm dependencies for the app itself.
 
 | Area | Item |
 |---|---|
-| Game Center | Game details page |
-| Game Center | Per-game settings |
-| Game Center | Control shortcuts per game |
+| Game Center | Per-game settings applied to a real engine (not available; labelled) |
 | Game Center | Hardware and compatibility information per game (none is shown, so nothing is fabricated) |
-| Game Center | Custom game add/remove beyond the existing manual entry |
 | Arcade | Additional arcade games beyond the current set |
 | File Manager | Archive extraction and creation (Stage 3) |
 | Boot | Full boot animation redesign |
@@ -84,5 +87,6 @@ Requirements: Node 18.15 or newer. No npm dependencies for the app itself.
 
 ## Tests
 
-- `npm test`: 75 unit tests (file service, file stat, system sampler, games, minesweeper, chess, solitaire, connect four, calculator, backend apps).
-- `npm run test:browser`: optional browser suite (Minesweeper, File Manager drag & drop, backend-off handling, responsive bounds at six sizes). Last run: 19 checks passed, 0 failed, 0 page or console errors.
+- `npm test`: 85 unit tests (file service, file stat, system sampler, games, minesweeper, chess, solitaire, connect four, calculator, backend apps).
+- `npm run test:game-center`: Game Center browser checks (20 checks, 0 errors).
+- `npm run test:browser`: optional browser suite (Minesweeper, File Manager drag & drop, backend-off handling, responsive bounds at six sizes). Last run: 19 checks passed, 0 page or console errors. Note: the process exit code was non-zero in the last run even though all checks passed; not yet diagnosed.
