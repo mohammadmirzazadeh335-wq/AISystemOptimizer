@@ -543,10 +543,14 @@ game.story.activated();
 game.quests.track('airport', 'escape', 1);
 game._escapeSequence();
 check('v3.1 e2e: _escapeSequence started', game._escapeActive === true && game.won === true);
+check('v3.2 e2e: cinematic started', game.cinemaActive === true && !!game.cinema);
+const _cinemaPlaneHomeZ = game.world.plane.position.z;
 game.ui.startEscape = game.ui.startEscape.bind(game.ui);
 // advance through escape lines
 for (let i = 0; i < 400 && game.state !== 'ended'; i++) game.update(0.1);
 check('v3.1 e2e: escape finished -> ended state', game.state === 'ended');
+check('v3.2 e2e: cinematic ended cleanly', game.cinemaActive === false && !game.cinema);
+check('v3.2 e2e: plane took off (moved along runway)', game.world.plane.position.z < _cinemaPlaneHomeZ - 5);
 check('v3.1 e2e: end screen shown', !!game.ui.el_end && game.ui.el_end.classList.contains('visible'));
 check('v3.1 e2e: HUD hidden after escape', game.ui.el_hud.style.display === 'none');
 // win is saved

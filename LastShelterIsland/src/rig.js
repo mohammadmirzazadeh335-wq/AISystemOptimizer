@@ -71,6 +71,18 @@ export function buildHumanoidRig(opts = {}) {
   pocket.position.set(0.08 * scale, 0.4 * scale, 0.36 * scale);
   waist.add(pocket);
 
+  // chest strap — angled carry web across the chest
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.08 * scale, 0.52 * scale, 0.05 * scale), accentMat);
+  strap.position.set(-0.1 * scale, 0.42 * scale, 0.37 * scale);
+  strap.rotation.z = 0.55;
+  waist.add(strap);
+
+  // collar bump at the neck opening
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.21 * scale, 0.07 * scale, 6, 12), jacketMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.7 * scale;
+  waist.add(collar);
+
   // --- neck & head ---
   const neck = new THREE.Group();
   neck.position.y = 0.78 * scale;
@@ -120,12 +132,17 @@ export function buildHumanoidRig(opts = {}) {
     hoodMesh.position.y = 0.28 * scale;
     hoodMesh.castShadow = true;
     head.add(hoodMesh);
-    // hood rim
+    // hood rim — tattered front
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3 * scale, 0.055 * scale, 6, 14), jacketMat);
     rim.rotation.x = Math.PI / 2;
     rim.position.y = 0.06 * scale;
     rim.position.z = 0.05 * scale;
     head.add(rim);
+    // neck shadow ring
+    const neckShadow = new THREE.Mesh(new THREE.TorusGeometry(0.22 * scale, 0.06 * scale, 6, 12), accentMat);
+    neckShadow.rotation.x = Math.PI / 2;
+    neckShadow.position.y = -0.04 * scale;
+    head.add(neckShadow);
   } else if (opts.cap) {
     const capMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.3 * scale, 0.16 * scale, 12, 1, true), accentMat);
     capMesh.position.y = 0.4 * scale;
@@ -213,6 +230,11 @@ export function buildHumanoidRig(opts = {}) {
     boot.position.set(0, -0.46 * scale, 0.08 * scale);
     boot.castShadow = true;
     knee.add(boot);
+    // boot heel flare
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.25 * scale, 0.07 * scale, 0.14 * scale), bootsMat);
+    heel.position.set(0, -0.5 * scale, -0.12 * scale);
+    heel.castShadow = true;
+    knee.add(heel);
 
     return { hip, knee, boot: knee };
   }

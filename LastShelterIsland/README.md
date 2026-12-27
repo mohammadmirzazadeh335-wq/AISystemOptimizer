@@ -43,7 +43,7 @@ npm run build   # production bundle (dist/)
 - **Crafting** — Bandages, medkits, ammo, flashlight, fuel cans.
 - **Shelter** — 8 upgrades (windows, roof, door, fence, generator & lights, water tank,
   workshop, bunker) that visually change the mansion. Generator lights turn on at night.
-- **Zombies** — 4 types (normal, swift, heavy, night walker) with patrol/chase/attack AI,
+- **Zombies** — 6 types (normal, swift, heavy, night walker, weak, infected brute) with patrol/chase/attack AI,
   distance-based culling and night-time aggression.
 - **Companions** — Dane (mechanic) and Mara (doctor) follow you and rest in the shelter.
 - **Vehicle** — A rusty van in the garage; repair engine/body/tires/fuel tank, then drive
@@ -76,6 +76,26 @@ npm run build   # production bundle (dist/)
 - **Map & quest log** — 9 zones, discovered vs. unknown (`???`), vehicles, shelter, quest progress.
 - **Save / load** — story progress (chapter, discovered zones, plane state, seen dialogues) persists with the rest.
 
+## Story & visuals (v3.2)
+
+- **Weather & atmosphere** — dynamic day/night cycle (clear / cloudy / rain / fog),
+  drifting clouds, visible rain streaks, dust motes, stars in the night sky,
+  wind-swaying tree canopies.
+- **Per-zone environment dressing** — abandoned cars, wrecked tank, broken signs,
+  runway lights, dock pier, hotel palm trees & sign, research antenna, barrels,
+  crates, fences, rubble — one unique prop set per zone.
+- **Positional audio** — wind, rain, port waves, generator hum, engine hum,
+  zombie moans (distance + pan), plus footsteps, footprints and tire/tank trails.
+  No background music by design.
+- **3D cinematic ending** — the player and both companions run to the plane, the
+  engine starts, the plane rolls, climbs out of the runway, camera pulls away, and
+  the end screen appears.
+- **Low / Medium / High quality tiers** — Low suppresses rain/dust/stars and shadows,
+  Medium is balanced, High adds more detail (1000 streaks, 1.0 shadow map size).
+
+All models are still procedural (Three.js primitives); no external art assets are
+used, so there is nothing to license and nothing to download.
+
 ## Project layout
 
 ```
@@ -90,6 +110,9 @@ src/
   shelter.js    — shelter upgrades + visual changes
   quests.js     — quest data & tracker
   weather.js    — day/night, fog & rain
+  effects.js    — rain streaks, dust motes, clouds, stars (quality-aware)
+  props.js      — per-zone set dressing (cars, wrecks, signs, runway, docks...)
+  trails.js     — footprint trail + tire/tank marks (fades out)
   items.js      — inventory model
   quests.js     — quest system
   visibility.js — line-of-sight
@@ -103,6 +126,7 @@ src/
 ## Notes
 
 - The game is a slice of a much larger survival game: procedurally generated low-poly
-  world, no characters/models beyond placeholder capsules, and a small zombie roster.
-  Natural next steps: swap placeholder meshes for real models, add more buildings and
-  quests, and polish the outro cinematic.
+  world, no characters/models beyond procedural primitives, and a small zombie roster.
+  Natural next steps: swap procedural meshes for licensed external models, add more
+  buildings and content, and run Low/Medium/High perf comparisons in a real browser.
+  All models and props are procedural; no external art assets are included.

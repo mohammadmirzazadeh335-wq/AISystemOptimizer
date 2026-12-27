@@ -8,6 +8,8 @@ import { Inventory } from './items.js';
 import { QuestSystem, currentChapter } from './quests.js';
 import { Story } from './story.js';
 import { Weather } from './weather.js';
+import { Effects } from './effects.js';
+import { FootprintTrail } from './trails.js';
 import { Visibility } from './visibility.js';
 import { World, terrainHeight } from './world.js';
 import { Player } from './player.js';
@@ -73,6 +75,13 @@ export class Game {
     this.weaponMesh = null;
     this.combat = new Combat(this);
     this.weather = new Weather(this);
+    this.effects = new Effects(this);
+    this.playerTrail = new FootprintTrail(this.scene, 150);
+    this._trailDist = 0;
+    this._trailSide = 1;
+    this._zombieMoanT = 0;
+    this._engineMoanT = 0;
+    this._genHumT = 0;
     this.story = new Story(this);
 
     // UI
@@ -96,6 +105,9 @@ export class Game {
     this.paused = false;
     this.died = false;
     this.won = false;
+    this.cinemaActive = false;
+    this.cinema = null;
+    this._fadeEl = null;
     this.time = 0;
     this.pendingLoot = null;
     this.saveSlot = 0;
@@ -174,8 +186,12 @@ export class Game {
     this.renderer.shadowMap.type = preset.shadows ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     if (this.weather && this.weather.sun) {
       this.weather.sun.castShadow = preset.shadows;
-      if (preset.shadowMapSize) this.weather.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      if (preset.shadowMapSize) {
+        this.weather.sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+        this.weather.sun.shadow.needsUpdate = true;
+      }
     }
+    if (this.effects) this.effects.setQuality(preset.effects);
     this.camera.updateProjectionMatrix();
   }
 
@@ -185,9 +201,8 @@ export class Game {
   update(dt) {
     this.time += dt;
     // escape cinematic — frozen world behind overlay
-    if (this._escapeActive) {
-      const done = this.ui?.updateEscape?.(dt);
-      if (done) this._finishEscape();
+    if (this.cinemaActive) {
+      this._updateCinema(dt);
       return;
     }
     // input-based movement
@@ -277,6 +292,75 @@ export class Game {
 
       // world animation (water, etc.)
       this.world.update(dt);
+
+      // environment effects (rain streaks, dust, clouds, stars)
+      this.effects?.update(dt, this.isNight(), !this.isNight());
+
+      // audio listener follows player / vehicle
+      const listenerTarget = this._driveTarget?.driving ? this.activeVehicle : this.player.pos;
+      const listenerYaw = this._driveTarget?.driving ? this.activeVehicle.yaw : this.player.yaw;
+      this.audio.setListener(listenerTarget.x, listenerTarget.z, listenerYaw);
+
+      // footsteps + footprints (walking only) — cadence ~0.55m of travel
+      if (!this._driveTarget?.driving && this.player.moving && this.player.onGround && !this.paused) {
+        const stepDist = this.player.sprinting ? 0.78 : 0.55;
+        this._trailDist += this.player._speedNorm * CONFIG.player.speed * (this.player.sprinting ? 1.35 : 1) * dt;
+        if (this._trailDist >= stepDist) {
+          this._trailDist = 0;
+          const sprint = this.player.sprinting;
+          if (this.audio.footstepReady()) {
+            this.audio.footstep(0, sprint ? 0.34 : 0.24);
+          }
+          this._trailSide *= -1;
+          const yaw = this.player.yaw;
+          const off = 0.24;
+          const px = this.player.pos.x + Math.cos(yaw) * off * this._trailSide;
+          const pz = this.player.pos.z - Math.sin(yaw) * off * this._trailSide;
+          this.playerTrail.add(px, pz, yaw + (this._trailSide < 0 ? 0.12 : -0.12), { opacity: 0.36, scale: sprint ? 1.15 : 0.95 });
+        }
+      }
+
+      // zombie moan — nearest living zombie within range
+      this._zombieMoanT -= dt;
+      if (this._zombieMoanT <= 0) {
+        this._zombieMoanT = 2.2 + Math.random() * 2.6;
+        const znear = this.zombies.zombies.filter(z => !z.dead)
+          .map(z => ({ z, d: Math.hypot(z.x - listenerTarget.x, z.z - listenerTarget.z) }))
+          .filter(e => e.d < 22)
+          .sort((a, b) => a.d - b.d)[0];
+        if (znear) {
+          const pan = this.audio.panFor(znear.z.x, znear.z.z);
+          const vol = 0.14 * (1 - znear.d / 22) + 0.04;
+          this.audio.zombieMoan(pan, vol);
+        }
+      }
+
+      // ambient layers — wind/rain/port/generator/engine
+      const rainNow = this.weather.isRaining ? 1 : 0;
+      const beach = ZONES.find(z => z.id === 'beach');
+      const nearBeach = beach ? Math.hypot(listenerTarget.x - beach.cx, listenerTarget.z - beach.cz) < beach.r + 26 : false;
+      const nearShelter = Math.hypot(listenerTarget.x - 0, listenerTarget.z - 12) < 26;
+      this.audio.setAmbience({
+        wind: 0.35 + rainNow * 0.45 + (this.isNight() ? 0.1 : 0),
+        rain: rainNow,
+        port: nearBeach ? 0.85 : 0,
+        generator: (this.shelter && this.shelter.stage('generator') >= 2 && nearShelter) ? 0.55 : 0,
+        engine: this._driveTarget?.driving ? 0.8 : 0,
+      });
+
+      // tire marks while driving
+      if (this._driveTarget?.driving) {
+        this._trailDist += dt;
+        const v = this._driveTarget;
+        if (this._trailDist > 0.26 && Math.abs(v.speed) > 0.7) {
+          this._trailDist = 0;
+          this.playerTrail.add(v.x, v.z, v.yaw, { color: 0x0a0a08, opacity: 0.3, scale: v === this.tank ? 2.0 : 1.35 });
+        }
+      }
+
+      // footprint fade
+      this.playerTrail.update(dt);
+      this.audio.updateAmbient(dt);
 
       // interiors: door animation + collider management
       this._updateInteriors(dt);
@@ -581,27 +665,195 @@ export class Game {
     this._escapeSequence();
   }
 
+  // ---------- 3D cinematic ending ----------
+  // A real 3D sequence: companions + player run to the plane → engine starts →
+  // taxis → lifts off → camera pulls away → end screen.
   _escapeSequence() {
     if (this.won) return;
     this.won = true;
-    this._escapeActive = true;
+    // leave vehicle mode (if any) before the cinematic begins
+    if (this._driveTarget?.driving || this.van?.driving || this.pickup?.driving || this.tank?.driving) {
+      const v = this._driveTarget || this.van;
+      if (v) this.toggleDrive();
+    }
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
     exitPointerLock?.();
+
+    const plane = this.world.plane;
+    const P = plane ? plane.position.clone() : new THREE.Vector3(20, 2, -58);
+    // staging: in front of the nose (nose points world -z)
+    const stagePlayer = { x: P.x + 0.2, z: P.z - 5.4 };
+    const stageC = [
+      { x: P.x + 2.4, z: P.z - 6.2 },
+      { x: P.x - 2.2, z: P.z - 5.2 },
+    ];
+    const movers = [
+      { mesh: this.player?.mesh, x: this.player?.pos?.x ?? 0, z: this.player?.pos?.z ?? 0, yaw: this.player?.yaw ?? 0, stage: stagePlayer, name: 'player' },
+    ];
+    for (let i = 0; i < this.companions.companions.length; i++) {
+      const c = this.companions.companions[i];
+      movers.push({ mesh: c.mesh, x: c.x, z: c.z, yaw: c.yaw, stage: stageC[i % stageC.length], name: c.def.name, c });
+    }
+    // fade overlay div for the final dissolve
+    if (!this._fadeEl) {
+      this._fadeEl = document.createElement('div');
+      this._fadeEl.id = 'cinema-fade';
+      this._fadeEl.style.cssText = 'position:fixed;inset:0;background:#04060c;opacity:0;pointer-events:none;z-index:60;transition:opacity 0.35s linear;';
+      document.body.appendChild(this._fadeEl);
+    }
+    this._fadeEl.style.opacity = '0';
+
+    this.cinemaActive = true;
+    this._escapeActive = true; // kept for smoke + UI compatibility
+    this.cinema = {
+      t: 0,
+      movers,
+      stagePlayer,
+      stageC,
+      camStart: this.camera.position.clone(),
+      camTargetStart: new THREE.Vector3(this.player.pos.x, this.player.pos.y + 0.4, this.player.pos.z),
+      planeStart: { x: P.x, y: P.y, z: P.z },
+      planeYaw: plane ? plane.rotation.y : Math.PI / 2,
+      spin: 9,
+      engineStarted: false,
+      liftoff: false,
+      hideDone: false,
+      cameraPos: this.camera.position.clone(),
+    };
     const lines = [
-      'The engine hums awake. Dane checks the gauges — they light green.',
-      'Mara slides into her seat. The propeller catches, and Raven Island rumbles below.',
-      'Runway lights race past. You shove the throttle forward — the ground falls away.',
-      'Beyond the island, the horizon. Home.',
+      'Dane starts the engine — the gauges light up.',
+      'Mara hands her seatbelt. The propeller catches.',
+      'Runway lights race past. You shove the throttle forward —',
+      'Raven Island rumbles beneath you. Home.',
     ];
     this.ui?.startEscape?.(lines);
-    this.audio?.play?.('roar');
+  }
+
+  _updateCinema(dt) {
+    const c = this.cinema;
+    if (!c) return;
+    const plane = this.world.plane;
+    const world = this.world;
+    c.t += dt;
+    const t = c.t;
+
+    // propeller spin + beacon (cheap render for a while)
+    const spinTarget = t < 3.2 ? 9 : t < 4.7 ? lerp(9, 36, (t - 3.2) / 1.5) : 36;
+    c.spin = lerp(c.spin, spinTarget, Math.min(1, dt * 2.4));
+    if (world._planeProp) world._planeProp.rotation.x += dt * c.spin;
+    const beacon = world._planeBeacon;
+    if (beacon) beacon.intensity = Math.sin(performance.now() * 0.011) > -0.15 ? 6.5 : 0;
+
+    // fade — ramps in right before the UI lines finish (~9.6s)
+    const fade = clamp((t - 8.6) / 1.0, 0, 1);
+    if (this._fadeEl) this._fadeEl.style.opacity = String(fade);
+
+    // engine start jolt — once
+    if (!c.engineStarted && t >= 3.2) {
+      c.engineStarted = true;
+      this.audio?.engineStart?.();
+      this.audio?.roar?.();
+    }
+
+    // mover animation — run toward plane during phase 0
+    if (t < 3.2 && !c.hideDone) {
+      const p = smoothstep(0, 1, t / 3.2);
+      for (const m of c.movers) {
+        if (!m.mesh) continue;
+        const x = lerp(m.x, m.stage.x, p);
+        const z = lerp(m.z, m.stage.z, p);
+        const y = terrainHeight(x, z);
+        m.mesh.position.set(x, y, z);
+        const dx = m.stage.x - m.x, dz = m.stage.z - m.z;
+        if (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) m.mesh.rotation.y = Math.atan2(dx, dz);
+        m.mesh.visible = true;
+      }
+      // hide flashlight — the game lighting should belong to the cinema
+      if (t > 2.6 && this.player._flashlight) {
+        try { this.scene.remove(this.player._flashlight); this.scene.remove(this.player._flashlightTarget); } catch (e) {}
+        this.player._flashlight = null;
+        this.player._flashlightTarget = null;
+        this.player.flashlightOn = false;
+      }
+    }
+
+    // hide movers (they "enter" the plane)
+    if (t >= 3.2 && !c.hideDone) {
+      c.hideDone = true;
+      for (const m of c.movers) { if (m.mesh) m.mesh.visible = false; }
+    }
+
+    // camera path
+    const planePos = plane ? plane.position : new THREE.Vector3(this.cinema.planeStart.x, this.cinema.planeStart.y, this.cinema.planeStart.z);
+    if (t < 3.2) {
+      // opening wide shot: capture → side-rear with slight dolly-in
+      const open = smoothstep(0, 1, t / 3.2);
+      const dest = new THREE.Vector3(
+        this.cinema.planeStart.x + 7.2 - open * 1.6,
+        terrainHeight(this.cinema.planeStart.x + 6, this.cinema.planeStart.z + 7) + 3.4,
+        this.cinema.planeStart.z + 8.5 - open * 2.0
+      );
+      this.camera.position.lerp(dest, Math.min(1, dt * 2.6));
+      this.camera.lookAt(lerp(c.camTargetStart.x, this.cinema.planeStart.x, open), this.cinema.planeStart.y + 0.6, lerp(c.camTargetStart.z, this.cinema.planeStart.z, open));
+    } else if (t < 4.7) {
+      // engine-start low shot near the nose
+      const dest = new THREE.Vector3(
+        this.cinema.planeStart.x - 4.6,
+        this.cinema.planeStart.y + 2.0,
+        this.cinema.planeStart.z - 6.8
+      );
+      this.camera.position.lerp(dest, Math.min(1, dt * 2.2));
+      this.camera.lookAt(this.cinema.planeStart.x, this.cinema.planeStart.y + 0.4, this.cinema.planeStart.z);
+    } else {
+      // takeoff — track the plane with a low pullback-shot (nose points -z)
+      const liftT = t - 4.7;
+      const speedF = Math.min(1, liftT / 2.6);                // 0→1 accel
+      if (!c.liftoff && speedF >= 0.88) c.liftoff = true;     // liftoff point
+      const accel = speedF;
+      const climbT = t - 6.9;                                  // current climb seconds
+      c.planePos ??= { x: this.cinema.planeStart.x, y: this.cinema.planeStart.y, z: this.cinema.planeStart.z };
+      if (!c.liftoff) {
+        // rolling along the runway
+        c.planePos.z = this.cinema.planeStart.z - accel * 10.5;
+        c.planePos.y = this.cinema.planeStart.y;
+      } else {
+        c.planePos.z -= (11 + accel * 34) * dt;
+        c.planePos.y = this.cinema.planeStart.y + 0.5 + Math.max(0, climbT) * (2.2 + Math.max(0, climbT) * 1.6);
+        c.planePos.y = Math.min(c.planePos.y, 42);
+      }
+      planePos.set(c.planePos.x, c.planePos.y, c.planePos.z);
+      plane.position.copy(planePos);
+      // nose-up as the plane lifts (positive pitch = nose up for our orientation)
+      const targetPitch = c.liftoff ? 0.34 : 0.05 * Math.sin(liftT * 2.0);
+      plane.rotation.x = lerp(plane.rotation.x, targetPitch, Math.min(1, dt * 1.5));
+      // low rear-right camera that pulls back and rises
+      const camDist = 9 + accel * 6;
+      const camHeight = 3.2 + accel * 5.0 + Math.max(0, t - 7.2) * 3.4;
+      const dest = new THREE.Vector3(planePos.x + 7.4, planePos.y + camHeight - 0.8, planePos.z + camDist);
+      this.camera.position.lerp(dest, Math.min(1, dt * 3.4));
+      this.camera.lookAt(planePos.x, planePos.y + 0.6, planePos.z);
+    }
+
+    // keep ambient sound + water alive behind the overlay
+    this.audio?.setListener?.(planePos.x, planePos.z, 0);
+    this.audio?.setAmbience?.({ wind: 0.5, rain: 0, port: 0, generator: 0, engine: t >= 3.2 ? 0.85 : 0.3 });
+    world.update(dt);
+    this.effects?.update?.(dt, this.isNight(), !this.isNight());
+
+    // advance UI lines — returns true when all lines are done
+    const done = this.ui?.updateEscape?.(dt);
+    if (done || fade >= 0.99) this._finishEscape();
   }
 
   _finishEscape() {
     if (this.state === 'ended') return;
     this.state = 'ended';
     this._escapeActive = false;
+    this.cinemaActive = false;
+    this.cinema = null;
+    this.audio?.setAmbience?.({ wind: 0.2, rain: 0, port: 0, generator: 0, engine: 0 });
+    if (this._fadeEl) { try { this._fadeEl.remove(); } catch (e) {} this._fadeEl = null; }
     this.ui?.updateEscape?.(0);
     this.ui?.hideEscape?.();
     this.ui?.showEndScreen?.('You escaped Raven Island.', true);
@@ -794,6 +1046,9 @@ export class Game {
     this.story = new Story(this);
     this.siegeState = { active: false };
     this._escapeActive = false;
+    this.cinemaActive = false;
+    this.cinema = null;
+    if (this._fadeEl) { try { this._fadeEl.remove(); } catch (e) {} this._fadeEl = null; }
     // reset world loot consumption (fresh island)
     if (this.world?.interactables) {
       for (const it of this.world.interactables) {

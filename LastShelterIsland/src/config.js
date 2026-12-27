@@ -19,10 +19,18 @@ export const CONFIG = {
   zombie: { despawnDist: 55, activeLimit: 26 },
   inventory: { size: 24 },
   // quality presets: low / medium / high
+  //  pixelRatio: device ratio multiplier (capped)
+  //  shadows:     sun castShadow
+  //  shadowMapSize: shadow map size
+  //  effects:     0.5 = low (dust/stars/clouds/rain suppressed)
+  //                0.75 = medium (reduced)
+  //                1.0 = high (full)
+  //  fog:        scene fog enabled
+  //  bloom:      placeholder (reserved)
   quality: {
-    low:    { pixelRatio: 1.0, shadows: false, shadowMapSize: 0,  effects: 0.5, fog: true },
-    medium: { pixelRatio: 1.25, shadows: true, shadowMapSize: 512, effects: 1.0, fog: true },
-    high:   { pixelRatio: 2.0, shadows: true, shadowMapSize: 1024,effects: 1.4, fog: true },
+    low:    { pixelRatio: 1.0,  shadows: false, shadowMapSize: 0,    effects: 0.5,  fog: true, bloom: false },
+    medium: { pixelRatio: 1.25, shadows: true,  shadowMapSize: 512,  effects: 0.75, fog: true, bloom: false },
+    high:   { pixelRatio: 2.0,  shadows: true,  shadowMapSize: 1024, effects: 1.0,  fog: true, bloom: false },
   },
 };
 

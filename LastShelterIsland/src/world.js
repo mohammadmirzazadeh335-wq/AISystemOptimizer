@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { fbm, makeRng, clamp, lerp } from './util.js';
 import { CONFIG, ZONES, ISLAND_RADIUS, NEW_BUILDINGS } from './config.js';
 import { Interior } from './interior.js';
+import { Props } from './props.js';
 const __NEW_BUILDINGS__ = NEW_BUILDINGS;
 
 const TERRAIN_RADIUS = ISLAND_RADIUS + 14;
@@ -63,6 +64,8 @@ export class World {
     this.buildings = [];
     this.zoneMesh = [];
     this.interiors = [];
+    this._swayTrees = [];
+    this._props = null;
     this._build();
   }
 
@@ -95,6 +98,7 @@ export class World {
 
   _build() {
     this.mats = this._makeMaterials();
+    this.props = new Props(this.scene, this.mats, this.colliders);
     this._terrain();
     this._sky();
     this._water();
@@ -108,6 +112,7 @@ export class World {
     this._beach();
     this._airport();
     this._newBuildings();
+    this._zoneDressing();
     this._outerScatter();
     this._buildInteriors();
   }
@@ -204,6 +209,16 @@ export class World {
   }
 
   update(dt) {
+    // wind sway on tree canopies
+    const t = performance.now() * 0.001;
+    // antenna beacon blink
+    if (this._antennaTip && this._antennaTip.material) {
+      this._antennaTip.material.emissiveIntensity = (Math.sin(t * 2.4) > 0.3) ? 2.6 : 0.4;
+    }
+    for (const e of this._swayTrees) {
+      const sway = Math.sin(t * 1.35 + e.phase) * 0.045 * e.s;
+      e.group.rotation.z = sway;
+    }
     // animate water
     if (this.water && this._waterBase) {
       const geo = this.water.geometry;
@@ -323,6 +338,7 @@ export class World {
     group.rotation.y = Math.random() * Math.PI * 2;
     this.scene.add(group);
     this.colliders.addCircle(x, z, 0.5 * s);
+    this._swayTrees.push({ group, foliage: group.children.slice(1), phase: Math.random() * Math.PI * 2, s });
     return group;
   }
 
@@ -807,6 +823,90 @@ export class World {
     this.scene.add(plane);
     this.plane = plane;
     this.interactables.push({ id: 'plane_activate', type: 'plane', name: 'Plane', x: z.cx + 14, z: z.cz - 2, mesh: plane, data: null });
+  }
+
+  // ---------- per-zone dressing ----------
+  _zoneDressing() {
+    const p = this.props;
+    const z = ZONES;
+    // --- Kestrel Crossing: broken cars, street lamps, signposts, debris
+    const city = z[1];
+    p.abandonedCar(city.cx - 6, city.cz - 2, 0.4, 0x4a5a6a);
+    p.abandonedCar(city.cx + 8, city.cz - 6, -0.7, 0x6a3a3a);
+    p.abandonedCar(city.cx - 2, city.cz + 5, 1.3, 0x3a4a3a);
+    p.brokenSign(city.cx - 4, city.cz - 8, 0.3);
+    p.streetLight(city.cx - 2, city.cz - 6, 0.2, true);
+    p.streetLight(city.cx + 4, city.cz + 2, 0.2, false);
+    p.barrel(city.cx + 8, city.cz + 3, 0x4a4034);
+    p.barrel(city.cx - 7, city.cz + 2, 0x3a4438);
+    p.rubble(city.cx - 1, city.cz - 12, 1.2);
+    p.crateStack(city.cx - 9, city.cz - 10, 3, 0.2);
+
+    // --- Whisperwood: stumps, broken fence, glow mushrooms (proxy props), debris
+    const forest = z[2];
+    p.fence(forest.cx + 8, forest.cz + 3, 5, 0.4);
+    p.crateStack(forest.cx - 9, forest.cz + 4, 2, 0.5);
+    p.rubble(forest.cx + 4, forest.cz - 4, 0.8);
+    p.barrel(forest.cx - 4, forest.cz + 8, 0x3a4438);
+
+    // --- Ashford Yards: pipes, crates, barrels, rubble
+    const ind = z[3];
+    p.pipeStack(ind.cx - 8, ind.cz + 2, 3, 0);
+    p.crateStack(ind.cx + 10, ind.cz + 6, 4, 0.2);
+    p.crateStack(ind.cx - 5, ind.cz - 6, 3, -0.4);
+    p.barrel(ind.cx - 11, ind.cz - 3, 0x4a4034);
+    p.barrel(ind.cx + 4, ind.cz + 4, 0x3a4438);
+    p.rubble(ind.cx + 2, ind.cz - 8, 1.6);
+    p.lightPost(ind.cx + 12, ind.cz - 3, true);
+    p.brokenSign(ind.cx + 7, ind.cz + 9, -0.5);
+
+    // --- Raven Barracks: tank wreck, tyre stack, fence, soldier barrels
+    const bar = z[4];
+    p.tankWreck(bar.cx - 10, bar.cz + 4, 0.7);
+    p.tyreStack(bar.cx - 3, bar.cz - 5, 3);
+    p.tyreStack(bar.cx + 6, bar.cz - 3, 2);
+    p.fence(bar.cx + 4, bar.cz + 8, 7, -0.3);
+    p.barrel(bar.cx + 1, bar.cz - 2, 0x3a4438);
+
+    // --- Driftline Docks: pier, lamps, crates, dockyard
+    const beach = z[5];
+    p.dockPier(beach.cx + 10, beach.cz + 2, 0.1, 13);
+    p.dockLamp(beach.cx + 8, beach.cz - 6, 0);
+    p.dockLamp(beach.cx + 14, beach.cz + 8, 0);
+    p.crateStack(beach.cx - 8, beach.cz + 5, 3, 0.3);
+    p.tyreStack(beach.cx - 11, beach.cz + 2, 2);
+    p.billboard(beach.cx - 4, beach.cz + 9, 0.35, 0x3a4a5a, 4.4, 1.7);
+
+    // --- Coral Hotel: palm trees, sign, fence
+    const hotel = z[7];
+    p.palmTree(hotel.cx - 8, hotel.cz + 5, 1.1);
+    p.palmTree(hotel.cx + 9, hotel.cz + 4, 0.9);
+    p.palmTree(hotel.cx - 9, hotel.cz - 4, 0.85);
+    p.hotelSign(hotel.cx + 5, hotel.cz + 4, -0.4);
+    p.fence(hotel.cx - 3, hotel.cz + 7, 5, 0.1);
+
+    // --- Research Center: antenna, crates, barrels, pipe
+    const res = z[8];
+    const tower = p.antennaTower(res.cx + 2, res.cz - 5, 10);
+    this._antennaTip = tower.tip;
+    p.crateStack(res.cx - 4, res.cz + 4, 2, 0.1);
+    p.barrel(res.cx + 4, res.cz + 5, 0x4a5058);
+    p.pipeStack(res.cx - 7, res.cz - 2, 2, 0.6);
+
+    // --- Raven Field Airport: runway lights, billboard, hangar light
+    const ap = z[6];
+    for (let i = 0; i < 4; i++) {
+      p.runwayLight(ap.cx + 9.5, ap.cz - 14 + i * 9, 0, i % 2 === 0 ? 0xffd0a0 : 0xaaffcc);
+    }
+    p.lightPost(ap.cx - 16, ap.cz - 2, true);
+    p.billboard(ap.cx + 14, ap.cz - 12, 0.6, 0x3a4a5a, 3.6, 1.2);
+    p.rubble(ap.cx - 12, ap.cz + 4, 1.1);
+    p.barrel(ap.cx + 20, ap.cz + 4, 0x4a5058);
+
+    // --- Raven Mansion extras: guard rail near pool, street lamp
+    const shelter = z[0];
+    p.guardRail(shelter.cx + 6, shelter.cz + 17, 6, 0.1);
+    p.streetLight(shelter.cx - 18, shelter.cz - 8, 1.2, true);
   }
 
   _outerScatter() {
