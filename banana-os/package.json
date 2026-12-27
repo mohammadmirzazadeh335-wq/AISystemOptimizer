@@ -1,0 +1,16 @@
+{
+  "name": "banana-os",
+  "version": "0.1.0",
+  "description": "Banana OS - Play Beyond Limits. Stage 1: desktop shell + real local backend.",
+  "private": true,
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.15"
+  },
+  "license": "UNLICENSED"
+}

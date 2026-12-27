@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070a" />
+  <meta name="description" content="Banana OS - Play Beyond Limits. Gaming-focused desktop environment." />
+  <title>Banana OS</title>
+  <link rel="icon" href="assets/banana.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/main.css" />
+</head>
+<body>
+  <!-- Startup: logo, boot log, loading -->
+  <div id="boot" aria-live="polite"></div>
+
+  <!-- Login / lock screen -->
+  <div id="login" role="dialog" aria-label="Sign in to Banana OS"></div>
+
+  <!-- Desktop session: wallpaper, icons, windows, bars, panels -->
+  <main id="desktop" aria-label="Banana OS desktop">
+    <div id="wallpaper-layer"></div>
+    <div id="desktop-icons" class="desktop-icons" tabindex="-1"></div>
+    <div id="windows"></div>
+    <nav id="menubar" aria-label="Menu bar"></nav>
+    <nav id="dock" aria-label="Dock"></nav>
+    <aside id="panel" class="panel hidden" aria-label="Panel"></aside>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="fps-overlay" class="fps-overlay" hidden></div>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
