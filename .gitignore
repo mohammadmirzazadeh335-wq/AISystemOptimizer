@@ -42,8 +42,8 @@ LastShelterIsland-v1-backup.zip
 LastShelterIsland/electron-build/
 
 # Web build deliverable (generated via zip -r from dist/) — keep out of Git
+# (the Windows package zip IS committed; it carries the identical game build)
 LastShelterIsland-web.zip
-LastShelterIsland-Windows.zip
 
 # Generated at build time from node_modules/three (huge, 670 KB) — keep out of Git
 LastShelterIsland/public/three-inline.js
