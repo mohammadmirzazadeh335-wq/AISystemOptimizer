@@ -464,7 +464,7 @@ export const app = {
         { label: 'Paste', icon: 'paste', kbd: 'Ctrl+V', disabled: !clipboard.paths.length || !st.path, action: paste },
         { sep: true },
         { label: 'Rename…', icon: 'pencil', kbd: 'F2', disabled: sel.length !== 1, action: () => rename(single) },
-        { label: 'Properties', icon: 'info', disabled: !single, action: () => setPreviewOn() },
+        { label: 'Properties', icon: 'info', disabled: !single, action: () => showProperties(single) },
         { label: single && single.type === 'dir' && st.favorites.some((f) => f.path === single.path) ? 'Remove from favorites' : 'Add to favorites', icon: 'star', disabled: !single || single.type !== 'dir', action: () => toggleFavorite(single) },
         { label: 'Delete', icon: 'trash', kbd: 'Del', danger: true, action: () => remove(sel) },
       ]);
@@ -517,6 +517,44 @@ export const app = {
           .filter((q) => q.path);
       } catch {
         st.quick = [];
+      }
+    }
+
+    /**
+     * Properties dialog. Every value comes from the backend's /api/fs/stat, so
+     * nothing here is estimated. Folder item counts are not provided by the
+     * backend and are therefore not shown.
+     */
+    async function showProperties(entry) {
+      if (!entry) return;
+      const ov = document.createElement('div');
+      ov.className = 'shell-modal-backdrop';
+      ov.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Properties" style="min-width:340px;max-width:460px">
+        <div class="h2" style="margin-bottom:10px">${escapeHtml(entry.name)}</div>
+        <div id="fm-props" class="muted">Loading…</div>
+        <div class="actions"><button class="btn primary" id="fm-props-close">Close</button></div></div>`;
+      document.body.appendChild(ov);
+      const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+      document.addEventListener('keydown', onKey, true);
+      ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+      ov.querySelector('#fm-props-close').onclick = close;
+      const out = ov.querySelector('#fm-props');
+      try {
+        const st = await api.get(`/api/fs/stat?path=${encodeURIComponent(entry.path)}`);
+        const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)"><span class="muted">${k}</span><span style="text-align:right;word-break:break-all">${v}</span></div>`;
+        out.innerHTML = [
+          row('Type', st.type === 'dir' ? 'Folder' : 'File'),
+          row('Location', escapeHtml(entry.path.slice(0, entry.path.length - entry.name.length) || '/')),
+          row('Size', st.type === 'dir' ? 'Not calculated for folders' : bytes(st.size)),
+          row('Modified', st.mtime ? date(st.mtime) : 'N/A'),
+          row('Symbolic link', st.link ? 'Yes' : 'No'),
+          row('Hidden', st.hidden ? 'Yes' : 'No'),
+          st.isRoot ? row('Root location', 'Yes') : '',
+          st.broken ? row('Status', 'Broken link: target is missing') : '',
+        ].join('');
+      } catch (err) {
+        out.innerHTML = `<div style="color:#ffb3bb">Could not read this item from the backend: ${escapeHtml(err.message || 'unknown error')}</div>`;
       }
     }
 
