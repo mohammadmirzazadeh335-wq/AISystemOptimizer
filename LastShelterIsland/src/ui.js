@@ -192,7 +192,8 @@ export class UI {
     this.el_quests.id = 'quest-panel';
     this.el_quests.innerHTML = `
       <div class="modal wide">
-        <h2>Missions</h2>
+        <h2>Missions &amp; Map</h2>
+        <div id="quest-story" class="story-strip"></div>
         <div id="quest-list"></div>
         <button id="quests-close" class="btn">Close (Q)</button>
       </div>
@@ -216,6 +217,24 @@ export class UI {
     this.el_intro.id = 'intro-overlay';
     this.el_intro.innerHTML = `<div class="intro-title" id="intro-title">LAST SHELTER: ISLAND</div><div class="intro-dialogue" id="intro-dialogue"></div>`;
     root.appendChild(this.el_intro);
+
+    // dialogue box (story / companion speech)
+    this.el_dialogue = document.createElement('div');
+    this.el_dialogue.id = 'dialogue-box';
+    this.el_dialogue.innerHTML = `<div class="speaker" id="dialogue-speaker">Mara</div><div class="line" id="dialogue-line"></div>`;
+    root.appendChild(this.el_dialogue);
+
+    // chapter banner (full-width chapter title)
+    this.el_banner = document.createElement('div');
+    this.el_banner.id = 'chapter-banner';
+    this.el_banner.innerHTML = `<div class="banner-kicker" id="banner-kicker">CHAPTER</div><div class="banner-title" id="banner-title"></div><div class="banner-text" id="banner-text"></div>`;
+    root.appendChild(this.el_banner);
+
+    // escape overlay (final scene)
+    this.el_escape = document.createElement('div');
+    this.el_escape.id = 'escape-overlay';
+    this.el_escape.innerHTML = `<div class="escape-inner"><div class="escape-kicker">RAVEN FIELD AERODROME</div><div class="escape-title">TAKE OFF</div><div class="escape-line" id="escape-line">The engine hums awake. Dane and Mara wait — you spin the propeller.</div></div>`;
+    root.appendChild(this.el_escape);
 
     // end screen
     this.el_end = document.createElement('div');
@@ -448,6 +467,12 @@ export class UI {
         g.showToast(`Crafted ${r.name}`, 'success');
         this._refreshPanels();
       });
+      else btn.addEventListener('click', () => {
+        const missing = Object.entries(r.needs).filter(([k, n]) => g.inventory.count(k) < n).map(([k, n]) => `${ITEMS[k]?.name || k} ×${n - g.inventory.count(k)}`).join(', ');
+        g.showToast?.(`Not enough: ${missing}`, 'warn');
+        g.story?.fireDialogue?.(`shortage:${r.id || r.name}`, 'Mara', `We're short on ${missing}. Find more — the island provides.`, { repeat: false });
+        g.audio?.play('ui');
+      });
       wrap.appendChild(row);
     }
   }
@@ -566,6 +591,18 @@ export class UI {
     if (!list) return;
     const g = this.game;
     list.innerHTML = '';
+    // story strip (chapter, discovery progress, key assets)
+    const strip = this.el_quests.querySelector('#quest-story');
+    const story = g.story;
+    if (strip && story) {
+      const ch = story.currentChapter();
+      const total = story.ZONE_META?.length || 9;
+      const disc = story.discovered?.size || 0;
+      const shelterStages = g.shelter?.doneRepairs?.() || 0;
+      strip.innerHTML = `
+        <div class="story-row"><span>📖 Chapter ${ch?.n ?? '—'} — ${ch?.title ?? '—'}</span><span>${disc}/${total} zones discovered</span></div>
+        <div class="story-row muted"><span>🏘 Shelter repairs: ${shelterStages}</span><span>✅ Quests complete: ${g.quests.complete.length}</span></div>`;
+    }
     const byMain = g.quests.quests.filter(q => q.main);
     const bySide = g.quests.quests.filter(q => !q.main);
     const section = (title, quests) => {
@@ -602,17 +639,29 @@ export class UI {
     ctx.beginPath(); ctx.arc(w/2, h/2, w*0.40, 0, Math.PI*2); ctx.fill();
     // zones
     for (const z of this.game.world ? this.game.world.zones || [] : []) { /* placeholder */ }
-    // Simpler approach: draw zones from CONFIG
     const { ZONES } = this._zoneImports();
+    const discovered = this.game?.story?.discovered || new Set();
     for (const z of ZONES) {
       const x = w/2 + (z.cx / 100) * (w * 0.42);
       const y = h/2 + (z.cz / 100) * (h * 0.42);
-      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',0.55)';
+      const isDisc = discovered.has(z.id);
+      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',' + (isDisc ? '0.6' : '0.22') + ')';
       ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (w * 0.42), 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = '10px sans-serif';
+      ctx.strokeStyle = isDisc ? '#ffe08a' : '#77889a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (w * 0.42), 0, Math.PI*2); ctx.stroke();
+      ctx.fillStyle = isDisc ? '#fff' : '#8a98a8';
+      ctx.font = (isDisc ? 'bold ' : '') + '10px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(z.name, x, y);
+      ctx.fillText(isDisc ? z.name : '???', x, y);
+    }
+    // vehicles on map
+    const vehicles = [this.game?.van, this.game?.pickup, this.game?.tank].filter(Boolean);
+    for (const v of vehicles) {
+      const x = w/2 + (v.x / 100) * (w * 0.42);
+      const y = h/2 + (v.z / 100) * (h * 0.42);
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2); ctx.fill();
     }
     // player
     const p = this.game.activeVehicle.driving ? this.game.activeVehicle : this.game.player;
@@ -625,17 +674,25 @@ export class UI {
     ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.stroke();
   }
 
+  _zones() {
+    const story = this.game?.story;
+    if (story && story.ZONE_META) return story.ZONE_META;
+    // fallback config-driven zones
+    return this._zones || (this._zones = [
+      { id:'shelter', name:'Raven Mansion', cx:0, cz:6, r:26, color:0x6b7a8a },
+      { id:'city', name:'Kestrel Crossing', cx:-46, cz:-6, r:30, color:0x707a86 },
+      { id:'forest', name:'Whisperwood', cx:-16, cz:-42, r:34, color:0x3f6a44 },
+      { id:'industrial', name:'Ashford Yards', cx:44, cz:-14, r:30, color:0x6b655c },
+      { id:'barracks', name:'Raven Barracks', cx:30, cz:38, r:28, color:0x5d6b52 },
+      { id:'beach', name:'Driftline Docks', cx:-40, cz:46, r:30, color:0x8a6f52 },
+      { id:'hotel', name:'Coral Hotel', cx:-32, cz:40, r:18, color:0x8a6f8a },
+      { id:'research', name:'Research Center', cx:62, cz:-14, r:18, color:0x4a5a6a },
+      { id:'airport', name:'Raven Field Airport', cx:6, cz:-58, r:40, color:0x5f6d77 },
+    ]);
+  }
+
   _zoneImports() {
-    // dynamic import not needed — reuse static
-    return { ZONES: this._zones || (this._zones = [
-      { id:'shelter', name:'Shelter', cx:0, cz:6, r:26, color:0x6b7a8a },
-      { id:'city', name:'City', cx:-46, cz:-6, r:30, color:0x707a86 },
-      { id:'forest', name:'Forest', cx:-16, cz:-42, r:34, color:0x3f6a44 },
-      { id:'industrial', name:'Industrial', cx:44, cz:-14, r:30, color:0x6b655c },
-      { id:'barracks', name:'Barracks', cx:30, cz:38, r:28, color:0x5d6b52 },
-      { id:'beach', name:'Beach', cx:-40, cz:46, r:30, color:0x8a6f52 },
-      { id:'airport', name:'Airport', cx:6, cz:-58, r:40, color:0x5f6d77 },
-    ]) };
+    return { ZONES: this._zones() };
   }
 
   _renderHUDStatic() {
@@ -718,12 +775,26 @@ export class UI {
     ctx.beginPath(); ctx.arc(W/2, H/2, W*0.40, 0, Math.PI*2); ctx.fill();
     // zones
     const zones = this._zoneImports().ZONES;
+    const discovered = game.story?.discovered || new Set();
     for (const z of zones) {
       const x = W/2 + (z.cx / 100) * (W * 0.40);
       const y = H/2 + (z.cz / 100) * (H * 0.40);
-      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',0.6)';
-      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (W * 0.40), 0, Math.PI*2); ctx.fill();
+      const r = (z.r / 100) * (W * 0.40);
+      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',' + (discovered.has(z.id) ? '0.6' : '0.18') + ')';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+      if (!discovered.has(z.id)) { ctx.strokeStyle = 'rgba(140,150,160,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke(); }
     }
+    // vehicles
+    for (const v of [game.van, game.pickup, game.tank].filter(Boolean)) {
+      const x = W/2 + (v.x / 100) * (W * 0.40);
+      const y = H/2 + (v.z / 100) * (H * 0.40);
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI*2); ctx.fill();
+    }
+    // shelter marker
+    const sx = W/2 + (0 / 100) * (W * 0.40), sy = H/2 + (6 / 100) * (H * 0.40);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, Math.PI*2); ctx.fill();
     // zombies
     ctx.fillStyle = '#ff5a4a';
     for (const z of game.zombies.zombies) {
@@ -827,6 +898,78 @@ export class UI {
 
   hideIntro() {
     this.el_intro.classList.remove('visible');
+  }
+
+  showDialogue(speaker, text, opts = {}) {
+    if (!this.el_dialogue) return;
+    const d = this.el_dialogue;
+    d.querySelector('#dialogue-speaker').textContent = speaker;
+    d.querySelector('#dialogue-line').textContent = text;
+    d.classList.add('visible');
+    this._dialogueT = 0;
+    d._autohide = opts.duration ?? 5.5;
+  }
+
+  hideDialogue() {
+    this.el_dialogue?.classList.remove('visible');
+  }
+
+  update(dt) {
+    if (this.el_dialogue && this.el_dialogue.classList.contains('visible')) {
+      this._dialogueT = (this._dialogueT || 0) + dt;
+      if (this._dialogueT >= (this.el_dialogue._autohide || 5)) this.hideDialogue();
+    }
+  }
+
+  showChapterBanner(title, text, duration = 4.2) {
+    if (!this.el_banner) return;
+    this.el_banner.querySelector('#banner-kicker').textContent = 'CHAPTER';
+    this.el_banner.querySelector('#banner-title').textContent = title;
+    this.el_banner.querySelector('#banner-text').textContent = text || '';
+    this.el_banner.classList.add('visible');
+    // reset animation
+    const el = this.el_banner;
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    this._bannerT = 0;
+    this.el_banner._autohide = duration;
+  }
+
+  updateBanner(dt) {
+    if (this.el_banner && this.el_banner.classList.contains('visible')) {
+      this._bannerT = (this._bannerT || 0) + dt;
+      if (this._bannerT >= (this.el_banner._autohide || 4)) this.el_banner.classList.remove('visible');
+    }
+  }
+
+  // escape cinematic: overlay with live line + animated plane progress
+  startEscape(lines = []) {
+    if (!this.el_escape) return;
+    this.el_escape.classList.add('visible');
+    this._escapeStage = -1;
+    this._escapeT = 0;
+    this._escapeLines = lines;
+  }
+
+  updateEscape(dt) {
+    if (!this.el_escape || !this.el_escape.classList.contains('visible')) return false;
+    this._escapeT = (this._escapeT || 0) + dt;
+    const lines = this._escapeLines || [];
+    const stageLen = 2.4;
+    const stage = Math.floor(this._escapeT / stageLen);
+    if (stage >= lines.length) {
+      this.hideEscape();
+      return true;  // finished
+    }
+    const line = lines[stage];
+    const el = this.el_escape.querySelector('#escape-line');
+    if (el && el.textContent !== line) el.textContent = line;
+    return false;
+  }
+
+  hideEscape() {
+    this.el_escape?.classList.remove('visible');
   }
 
   // ===================== resize =====================

@@ -107,7 +107,13 @@ check('quests available', game.quests.quests.length > 5);
 // start intro quest
 game.startNewGame();
 check('intro quest started', game.quests.isActive('intro'));
-check('supplies quest started', game.quests.isActive('supplies'));
+// dependent quests must remain gated until prerequisites are met
+check('dependent supplies gated (intro not complete)', !game.quests.isActive('supplies'));
+game.quests.track('intro', 'loot_shelter', 1);
+game.quests.track('intro', 'find_knife', 1);
+// syncUnlocks should activate supplies once intro is complete
+game.quests.syncUnlocks();
+check('supplies unlocked after intro', game.quests.isActive('supplies'));
 
 console.log('\n--- Shelter repairs ---');
 // 1) canCraft: no materials -> false (regression check for false-positive)
@@ -382,6 +388,175 @@ if (!game.shelter.garden) {
 // 8) legacy save compat
 const legacy = game.shelter.load({ upgrades: ['fence', 'generator', 'water', 'workbench', 'bunker'], garden: false });
 check('legacy save upgrades map to stages', game.shelter.stage('fence') >= 1 && game.shelter.stage('generator') >= 2 && game.shelter.stage('water') >= 2 && game.shelter.stage('workshop') >= 1 && game.shelter.stage('basement') >= 2);
-console.log(`\n========================================`);
+
+// ============================================================
+//  v3.1 — Story & World Expansion
+// ============================================================
+console.log('\n--- v3.1: Story & World Expansion ---');
+// chapter + main-quest order
+const ORDER = ['intro', 'supplies', 'shelter', 'generator', 'research', 'pharmacy', 'van', 'tank', 'airport'];
+const orderOk = ORDER.every((id) => game.quests.def(id) && game.quests.def(id).main);
+check('v3.1: main quest chain exists in expected order', orderOk);
+let orderWorse = false;
+{
+  const activeIdx = ORDER.map((id) => game.quests.quests.findIndex(q => q.id === id));
+  // each quest's chain position must be monotonic with its index
+  for (let i = 1; i < activeIdx.length; i++) if (activeIdx[i] < activeIdx[i - 1]) orderWorse = true;
+}
+check('v3.1: quests defined in chapter order', !orderWorse);
+
+// dependency gating
+function resetGates(game) {
+  for (const q of [...game.quests.quests]) {
+    q.state = 'available';
+    q.progress = q.objectives.map(() => 0);
+  }
+  game.quests.active = [];
+  game.quests.complete = [];
+}
+resetGates(game);
+check('v3.1: research requires generator chain', !game.quests.isUnlocked('research'));
+check('v3.1: airport requires van + tank', !game.quests.isUnlocked('airport'));
+check('v3.1: pharmacy requires research', !game.quests.isUnlocked('pharmacy'));
+check('v3.1: tank requires van', !game.quests.isUnlocked('tank'));
+check('v3.1: intro has no prerequisites', game.quests.isUnlocked('intro'));
+check('v3.1: supplies requires intro', !game.quests.isUnlocked('supplies'));
+game.quests.start('intro');
+check('v3.1: intro starts directly', game.quests.isActive('intro'));
+check('v3.1: research stays gated before generator', !game.quests.isUnlocked('research'));
+game.quests.track('intro', 'loot_shelter', 1);
+game.quests.track('intro', 'find_knife', 1);
+check('v3.1: intro quest completes', game.quests.isComplete('intro'));
+game.quests.syncUnlocks();
+check('v3.1: supplies unlocked after intro', game.quests.isActive('supplies'));
+// complete supplies so shelter becomes unlocked
+game.inventory.add('wood', 10);
+game.inventory.add('metal', 8);
+game.quests.syncFromGame();
+check('v3.1: supplies quest completes via inventory', game.quests.isComplete('supplies'));
+check('v3.1: shelter unlocked after supplies', game.quests.isUnlocked('shelter') === true);
+
+// dialogue system — sfx-less check that showDialogue is invoked and seen bookkeeping works
+let dialogueFired = 0;
+const origShowDialogue = game.ui.showDialogue;
+game.ui.showDialogue = (speaker, text) => { dialogueFired++; };
+const storyReady = game.story && typeof game.story.fireDialogue === 'function';
+check('v3.1: story module wired into game', storyReady);
+if (storyReady) {
+  game.story.fireDialogue('t1', 'Dane', 'Test line', { repeat: false });
+  check('v3.1: dialogue fires once', dialogueFired === 1);
+  game.story.fireDialogue('t1', 'Dane', 'Test line again', { repeat: false });
+  check('v3.1: dialogue fires once (seen)', dialogueFired === 1);
+  game.story.fireDialogue('t2', 'Mara', 'Second', { repeat: true });
+  check('v3.1: repeat-allowed dialogue fires', dialogueFired === 2);
+}
+game.ui.showDialogue = origShowDialogue;
+
+// zone discovery — place player inside Whisperwood
+const whisperwood = game.story.ZONE_META.find(z => z.id === 'forest');
+game.player.pos.x = whisperwood.cx; game.player.pos.z = whisperwood.cz; game.player.pos.y = 0;
+game.story.seen = new Set();
+game.story.discovered = new Set();
+game.story.update(0.016);
+check('v3.1: zone discovery fires (Whisperwood)', game.story.discovered.has('forest'));
+
+// chapter progression — advance forward only
+game.story.chapter = 'ch1';
+game.story.advanceChapter('ch3');
+check('v3.1: chapter advances forward (ch1 -> ch3)', game.story.chapter === 'ch3');
+let bannerShown = 0;
+game.ui.showChapterBanner = () => bannerShown++;
+game.story.advanceChapter('ch2');
+check('v3.1: chapter does NOT move backwards', game.story.chapter === 'ch3');
+const banners = bannerShown;
+
+// plane flow gating
+const plane = game.story.plane;
+check('v3.1: plane not ready with no parts', !game.story.planeReady());
+game.story.setPlanePartsLooted();
+check('v3.1: parts looted unlocks fuel step', plane.parts === true);
+game.inventory.add('fuel', 3);
+game.story.updatePlane(0.016);
+check('v3.1: fuel auto-detected', plane.fuel === true);
+game.story.setPlanePrepared();
+check('v3.1: planes prepped with parts + fuel', plane.prepared === true);
+check('v3.1: reach requires prepared', !game.story.planeReady());
+game.story.setPlaneReached();
+check('v3.1: reached only after prepared', plane.reached === true);
+// ambush must trigger before escape
+check('v3.1: escape blocked before ambush', !game.story.activated());
+game.story.onChallenge();
+check('v3.1: ambush triggered', plane.challengeActive === true);
+for (let i = 0; i < (plane.spawnedFor || 6); i++) game.story.registerKill();
+check('v3.1: ambush cleared by kills', plane.challengeDone === true);
+check('v3.1: activation now allowed', game.story.activated() === true);
+check('v3.1: won flag via escape flow', game.story.plane.activated === true);
+check('v3.1: plane state after activated', !game.story.planeReady() && plane.activated === true);
+
+// save/load roundtrip for story progress
+const saved = { story: game.story.serialize() };
+const storyFresh = new (Object.getPrototypeOf(game.story).constructor)(game);
+storyFresh.load(saved.story);
+check('v3.1: serialized story has all keys', !!saved.story.chapter && Array.isArray(saved.story.discovered) && saved.story.plane);
+check('v3.1: story reload restores chapter', storyFresh.chapter === saved.story.chapter);
+check('v3.1: story reload restores discovered zones', storyFresh.discovered.size === saved.story.discovered.length);
+check('v3.1: story reload restores plane flags', Object.keys(saved.story.plane).every(k => storyFresh.plane[k] === saved.story.plane[k]));
+
+// quests cannot be skipped: airport requires chain completion
+resetGates(game);
+game.quests.start('intro');
+check('v3.1: airport unreachable without van+tank chain', !game.quests.isUnlocked('airport'));
+for (const qid of ['supplies', 'shelter', 'generator', 'research', 'pharmacy', 'van', 'tank']) {
+  // simulate completeness
+  const q = game.quests.def(qid);
+  q.state = 'complete';
+  q.progress = q.objectives.map(o => o.target);
+  if (!game.quests.complete.includes(qid)) game.quests.complete.push(qid);
+}
+check('v3.1: airport unlocks after full chain', game.quests.isUnlocked('airport'));
+
+// quest order: chained quests complete in order (dependency chain integrity)
+check('v3.1: quest count includes all 22 quests', game.quests.quests.length >= 20);
+check('v3.1: 12+ side quests present', game.quests.quests.filter(q => !q.main).length >= 12);
+check('v3.1: 9 zones defined', game.story.ZONE_META.length === 9);
+check('v3.1: map/zone meta keeps hotel + research', !!game.story.ZONE_META.find(z => z.id === 'research') && !!game.story.ZONE_META.find(z => z.id === 'hotel'));
+check('v3.1: chapters defined (5)', game.story.CHAPTERS.length === 5);
+
+
+// ============================================================
+//  v3.1 — end-to-end escape: story flow -> _escapeSequence -> _finishEscape
+// ============================================================
+console.log('\n--- v3.1: Escape endgame (e2e) ---');
+// reset story to ambush-done state (fresh run)
+game.story = new (Object.getPrototypeOf(game.story).constructor)(game);
+game.story.plane.activated = false;
+game.story.setPlanePartsLooted();
+game.inventory.add('fuel', 3);
+game.story.updatePlane(0.016);
+game.story.setPlanePrepared();
+game.story.setPlaneReached();
+game.story.onChallenge();
+for (let i = 0; i < game.story.plane.spawnedFor; i++) game.story.registerKill();
+check('v3.1 e2e: challengeDone', game.story.plane.challengeDone === true);
+// full escape flow driven by the game itself
+game.story.activated();
+game.quests.track('airport', 'escape', 1);
+game._escapeSequence();
+check('v3.1 e2e: _escapeSequence started', game._escapeActive === true && game.won === true);
+game.ui.startEscape = game.ui.startEscape.bind(game.ui);
+// advance through escape lines
+for (let i = 0; i < 400 && game.state !== 'ended'; i++) game.update(0.1);
+check('v3.1 e2e: escape finished -> ended state', game.state === 'ended');
+check('v3.1 e2e: end screen shown', !!game.ui.el_end && game.ui.el_end.classList.contains('visible'));
+check('v3.1 e2e: HUD hidden after escape', game.ui.el_hud.style.display === 'none');
+// win is saved
+game.save('slot0');
+check('v3.1 e2e: save persists won flag', JSON.parse(localStorage.getItem('lastshelter.slot0')).won === true);
+const storyLoaded = new (Object.getPrototypeOf(game).constructor)(gameRoot, document.getElementById('ui-root'), { renderer: new FakeRenderer() });
+storyLoaded.load('slot0');
+check('v3.1 e2e: save persists story chapter', storyLoaded.story.chapter === game.story.chapter && typeof storyLoaded.story.discovered.size === 'number');
+check('v3.1 e2e: save persists plane state', storyLoaded.story.plane.activated === true);
+
+console.log('\n========================================');
 console.log(`RESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

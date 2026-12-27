@@ -55,15 +55,26 @@ npm run build   # production bundle (dist/)
 - **Save / load** — slot-based localStorage save with autosave every 20 seconds.
 - **Intro & outro cinematic** — camera-flight intro with dialogue, plus win/lose end screens.
 
-## Map layout
+## Map layout (9 zones)
 
-- **Raven Shelter** (center) — your base: mansion, garage, workshop, bed.
+- **Raven Mansion** (center) — your base: mansion, garage, workshop, pool, garden, bed.
 - **Kestrel Crossing** (west) — city: supermarket, pharmacy (medicine), school, houses.
 - **Whisperwood** (southwest) — forest: cabin, trees, rocks.
 - **Ashford Yards** (east) — industrial: warehouse, machine junk, notes.
 - **Raven Barracks** (southeast) — military: tank, dorms, ammo, heavy zombies.
 - **Driftline Docks** (southwest coast) — beach & port: fuel, debris, loot.
-- **Raven Field** (north) — airport with runway, control tower, hangar, plane.
+- **Coral Hotel** (southwest coast) — faded hotel, interior, loot.
+- **Research Center** (east) — the lab behind the outbreak: notes, samples, loot.
+- **Raven Field Airport** (north) — runway, control tower, hangar, plane.
+
+## Story & missions (v3.1)
+
+- **5 chapters** — (1) Survive the Night, (2) The Long Repair, (3) The Outbreak, (4) Fix the Fleet, (5) Escape.
+- **22 quests** — 9 main-story missions in a prerequisite-gated chain + 13 side missions.
+- **Dialogue** — Dane & Mara speak at chapter changes, zone discovery, night siege, resource shortage, quest start/completion.
+- **Airport endgame** — plane parts → fuel → prep → drive to the airport → ambush → escape cinematic.
+- **Map & quest log** — 9 zones, discovered vs. unknown (`???`), vehicles, shelter, quest progress.
+- **Save / load** — story progress (chapter, discovered zones, plane state, seen dialogues) persists with the rest.
 
 ## Project layout
 

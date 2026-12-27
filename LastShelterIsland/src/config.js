@@ -27,13 +27,15 @@ export const CONFIG = {
 };
 
 export const ZONE_DEFS = [
-  { id: 'shelter',   name: 'Raven Shelter',      cx: 0,   cz: 6,    r: 26,  color: 0x6b7a8a },
+  { id: 'shelter',   name: 'Raven Mansion',      cx: 0,   cz: 6,    r: 26,  color: 0x6b7a8a },
   { id: 'city',      name: 'Kestrel Crossing',   cx: -46, cz: -6,   r: 30,  color: 0x707a86 },
   { id: 'forest',    name: 'Whisperwood',        cx: -16, cz: -42,  r: 34,  color: 0x3f6a44 },
   { id: 'industrial',name: 'Ashford Yards',      cx: 44,  cz: -14,  r: 30,  color: 0x6b655c },
   { id: 'barracks',  name: 'Raven Barracks',     cx: 30,  cz: 38,   r: 28,  color: 0x5d6b52 },
   { id: 'beach',     name: 'Driftline Docks',    cx: -40, cz: 46,   r: 30,  color: 0x8a6f52 },
-  { id: 'airport',   name: 'Raven Field',        cx: 6,   cz: -58,  r: 40,  color: 0x5f6d77 },
+  { id: 'airport',   name: 'Raven Field Airport',cx: 6,   cz: -58,  r: 40,  color: 0x5f6d77 },
+  { id: 'hotel',     name: 'Coral Hotel',        cx: -32, cz: 40,   r: 18,  color: 0x8a6f8a },
+  { id: 'research',  name: 'Research Center',    cx: 62,  cz: -14,  r: 18,  color: 0x4a5a6a },
 ];
 
 // Extra buildings scattered around the island (Phase 2 expansion)

@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { CONFIG, ZONES, RESEARCH_LEVELS } from './config.js';
 import { ITEMS } from './items.js';
 import { Inventory } from './items.js';
-import { QuestSystem } from './quests.js';
+import { QuestSystem, currentChapter } from './quests.js';
+import { Story } from './story.js';
 import { Weather } from './weather.js';
 import { Visibility } from './visibility.js';
 import { World, terrainHeight } from './world.js';
@@ -72,6 +73,7 @@ export class Game {
     this.weaponMesh = null;
     this.combat = new Combat(this);
     this.weather = new Weather(this);
+    this.story = new Story(this);
 
     // UI
     this.ui = new UI(this, document.getElementById('ui-root'));
@@ -182,6 +184,12 @@ export class Game {
   // ---------- core update ----------
   update(dt) {
     this.time += dt;
+    // escape cinematic — frozen world behind overlay
+    if (this._escapeActive) {
+      const done = this.ui?.updateEscape?.(dt);
+      if (done) this._finishEscape();
+      return;
+    }
     // input-based movement
     if (this.state === 'playing' && !this.paused) {
       this.input.sprint = this.input.key('ShiftLeft') || this.input.key('ShiftRight');
@@ -258,6 +266,15 @@ export class Game {
       // flashlight follows camera
       this._updateFlashlight();
 
+      // plane propeller + beacon (visual life at Raven Field)
+      if (this.world._planeProp) {
+        const prepared = this.story?.plane?.prepared;
+        this.world._planeProp.rotation.x += dt * (prepared ? 30 : 9);
+      }
+      if (this.world._planeBeacon) {
+        this.world._planeBeacon.intensity = Math.sin(performance.now() * 0.006) > 0.2 ? 5 : 0;
+      }
+
       // world animation (water, etc.)
       this.world.update(dt);
 
@@ -277,17 +294,25 @@ export class Game {
       if (this.siegeState.active && !wasSieged) {
         this.showToast('⚠ NIGHT SIEGE — the dead are coming for the shelter!', 'warn');
         this.audio?.play('roar');
+        this.story?.onNightSiege(true);
       } else if (!this.siegeState.active && wasSieged) {
         this.showToast('Dawn breaks — the siege lifts', 'success');
+        this.story?.onDawn(false);
       }
-      // airport arrival -> complete airport quest + win
-      if (driveTarget && driveTarget.driving) {
+
+      // story: zone discovery, plane steps, chapter progression
+      this.story?.update(dt);
+      this.story?.updatePlane(dt);
+      this.ui?.update?.(dt);
+      this.ui?.updateBanner?.(dt);
+      this._syncStoryChapter();
+
+      // airport arrival → plane reach step (NOT a win — the plane decides)
+      if (driveTarget && driveTarget.driving && this.story?.plane && !this.story.plane.activated && !this.story.plane.reached) {
         const ap = ZONES.find(z => z.id === 'airport');
-        if (ap && dist2(driveTarget.x, driveTarget.z, ap.cx, ap.cz) < ap.r * 0.6) {
+        if (ap && dist2(driveTarget.x, driveTarget.z, ap.cx, ap.cz) < ap.r * 0.6 && this.story.plane.prepared) {
+          this.story.setPlaneReached();
           this.quests.setProgress('airport', 'reach', 1);
-          if (this.quests.isComplete('airport')) {
-            this.winGame();
-          }
         }
       }
 
@@ -363,7 +388,10 @@ export class Game {
   isNight() { return this.weather.isNight(); }
 
   _interact() {
-    const p = this.player.pos;
+    const inVehicle = !!(this._driveTarget?.driving);
+    const p = inVehicle ? this.activeVehicle : this.player.pos;
+    const posX = p.x;
+    const posZ = p.z;
     // find nearest interactable within range
     let best = null, bestD = Infinity;
     for (const it of this.world.interactables) {
@@ -372,10 +400,10 @@ export class Game {
       if (it.interior) {
         const interior = this.world.interiors.find(i => i.id === it.interior);
         if (!interior) continue;
-        const inside = interior.inside(p.x, p.z);
+        const inside = interior.inside(posX, posZ);
         if (!inside) continue;
       }
-      const d = dist2(p.x, p.z, it.x, it.z);
+      const d = dist2(posX, posZ, it.x, it.z);
       if (d < (it.interior ? 2.0 : 2.6) && d < bestD) { bestD = d; best = it; }
     }
     if (best) {
@@ -384,8 +412,8 @@ export class Game {
     }
     // bed / garage / workshop interact points (treated as interactables by default)
     // van or pickup interact
-    const dv = dist2(p.x, p.z, this.van.x, this.van.z);
-    const dp = dist2(p.x, p.z, this.pickup.x, this.pickup.z);
+    const dv = dist2(posX, posZ, this.van.x, this.van.z);
+    const dp = dist2(posX, posZ, this.pickup.x, this.pickup.z);
     if (dv < 4.5 && dv <= dp && !this.van.driving) {
       this._driveTarget = this.van;
       this._openVehiclePanel();
@@ -397,7 +425,7 @@ export class Game {
       return;
     }
     if (this.tank) {
-      const dt2 = dist2(p.x, p.z, this.tank.x, this.tank.z);
+      const dt2 = dist2(posX, posZ, this.tank.x, this.tank.z);
       if (dt2 < 5.5 && !(this.tank.driving || this.van.driving || this.pickup.driving)) {
         this._driveTarget = this.tank;
         this._openVehiclePanel();
@@ -421,6 +449,7 @@ export class Game {
       this.audio.play('ui');
       return;
     }
+    if (it.type === 'plane') { this._planeInteract(it); return; }
     if (it.type === 'water_tap') {
       const r = this.shelter?.drink();
       if (r?.ok) {
@@ -447,7 +476,16 @@ export class Game {
       // quest hook: shelter loot / pharmacy / notes
       if (it.id === 'loot_shelter') this.quests.track('intro', 'loot_shelter', 1);
       if (it.id === 'loot_pharmacy') this.quests.track('pharmacy', 'medicine', 1);
-      if (it.id === 'loot_notes') { this.quests.track('doctor', 'notes', 1); this.showToast('Research notes: the sickness is from a lost biolab.', 'info'); }
+      if (it.id === 'loot_notes') {
+        this.quests.track('doctor', 'notes', 1);
+        this.showToast('Research notes: the sickness is from a lost biolab.', 'info');
+        this.story?.fireDialogue?.('discovery:notes', 'Mara', 'These notes — the outbreak started in a biolab that sunk with the lab ship. The water carried it.', { repeat: false });
+      }
+      if (it.id === 'loot_plane_parts') {
+        this.story?.setPlanePartsLooted();
+        this.quests.track('airport', 'parts', 1);
+        this.showToast('Plane parts secured — prepare and reach the runway.', 'success');
+      }
       this.quests.syncFromGame();
     } else if (it.type === 'chest') {
       it._consumed = true;
@@ -458,6 +496,12 @@ export class Game {
       if (it.locked) this.inventory.remove('key', 1);
       this.trackResearch();
       if (it.id === 'loot_notes') this.quests.track('doctor', 'notes', 1);
+      if (it.id === 'loot_research') {
+        this.story?.fireDialogue?.('discovery:research_chest', 'Mara', 'The lab is intact. The samples are frozen — the outbreak is older than the dead on the island.', { repeat: false });
+      }
+      if (it.id === 'loot_hotel') {
+        this.story?.fireDialogue?.('discovery:hotel_chest', 'Dane', 'Coral Hotel. Locked doors — and someone is still on the second floor.', { repeat: false });
+      }
     } else if (it.type === 'furniture') {
       const flavor = it.data?.def?.type === 'bed' ? 'A worn mattress. Good enough to rest on.'
         : it.data?.def?.type === 'computer' ? 'A blinking workstation. Screens show corrupted data.'
@@ -488,6 +532,81 @@ export class Game {
 
   _openVehiclePanel() {
     this.ui?.togglePanel('vehicle');
+  }
+
+  _syncStoryChapter() {
+    if (!this.story) return;
+    const ch = currentChapter(this);
+    if (!ch) return;
+    if (this.story.chapter === ch.id) return;
+    if (this.story.chapterIndex(ch.id) > this.story.chapterIndex(this.story.chapter)) {
+      this.story.advanceChapter(ch.id);
+    }
+  }
+
+  _spawnAmbush() {
+    const ap = ZONES.find(z => z.id === 'airport');
+    if (!ap) return;
+    const n = this.story.plane.spawnedFor || 6;
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 8 + Math.random() * 12;
+      const x = ap.cx + 14 + Math.cos(ang) * rad;
+      const z = ap.cz - 2 + Math.sin(ang) * rad;
+      this.zombies.spawn(i % 3 === 0 ? 'night' : 'normal', x, z);
+    }
+    this.showToast('⚠ Ambush at Raven Field — hold the runway!', 'warn');
+  }
+
+  _planeInteract(it) {
+    const s = this.story;
+    const p = s.plane;
+    if (p.activated) { this.showToast('The plane has taken off', 'info'); return; }
+    if (!p.parts) { this.showToast('The hangar is empty — find the plane parts first', 'warn'); return; }
+    if (!p.fuel) { this.showToast('Need 3 fuel for the plane — find fuel in the world', 'warn'); return; }
+    if (!p.prepared) {
+      s.setPlanePrepared();
+      this.quests.track('airport', 'prepare', 1);
+      this.showToast('Plane prepped — drive to Raven Field', 'success');
+      return;
+    }
+    if (!p.reached) { this.showToast('Drive to Raven Field first', 'warn'); return; }
+    if (!p.challengeDone) {
+      if (s.onChallenge()) this._spawnAmbush();
+      return;
+    }
+    // final step — activate the plane
+    s.activated();
+    this.quests.track('airport', 'escape', 1);
+    this._escapeSequence();
+  }
+
+  _escapeSequence() {
+    if (this.won) return;
+    this.won = true;
+    this._escapeActive = true;
+    this.ui?.showHUD?.(false);
+    this.ui?.showDriveHUD?.(false);
+    exitPointerLock?.();
+    const lines = [
+      'The engine hums awake. Dane checks the gauges — they light green.',
+      'Mara slides into her seat. The propeller catches, and Raven Island rumbles below.',
+      'Runway lights race past. You shove the throttle forward — the ground falls away.',
+      'Beyond the island, the horizon. Home.',
+    ];
+    this.ui?.startEscape?.(lines);
+    this.audio?.play?.('roar');
+  }
+
+  _finishEscape() {
+    if (this.state === 'ended') return;
+    this.state = 'ended';
+    this._escapeActive = false;
+    this.ui?.updateEscape?.(0);
+    this.ui?.hideEscape?.();
+    this.ui?.showEndScreen?.('You escaped Raven Island.', true);
+    exitPointerLock?.();
+    this.save?.('slot0');
   }
 
   showToast(text, kind = 'info') {
@@ -563,12 +682,18 @@ export class Game {
 
   toggleDrive() {
     const dt = this._driveTarget || this.van;
+    const wasDriving = dt.driving;
     dt.toggleDrive(this);
     if (dt.driving) {
       this.ui?.showDriveHUD?.(true);
       exitPointerLock();
     } else {
       this.ui?.showDriveHUD?.(false);
+      if (wasDriving) {
+        // exit: place the player next to the vehicle
+        this.player.pos.set(dt.x, terrainHeight(dt.x, dt.z) + CONFIG.player.eyeHeight, dt.z);
+        this._driveTarget = null;
+      }
     }
   }
 
@@ -589,6 +714,7 @@ export class Game {
         zombies: this.zombies.zombies.map(z => z.serialize()),
         weather: this.weather.serialize(),
         research: { ...this.research },
+        story: this.story?.serialize?.() || null,
         completed: this.quests.complete.slice(),
         won: this.won,
         consumedLoot: this.world.interactables.filter(i => i._consumed).map(i => i.id),
@@ -619,6 +745,7 @@ export class Game {
         }
       }
       this.won = !!data.won;
+      if (data.story && this.story) this.story.load(data.story);
       this.companions.companions.forEach(c => { if (c.down) c.revive(); });
       // restore consumed loot
       if (Array.isArray(data.consumedLoot)) {
@@ -664,7 +791,15 @@ export class Game {
     // reset
     this.quests = new QuestSystem(this);
     this.research = { level: 0, notes: 0 };
+    this.story = new Story(this);
     this.siegeState = { active: false };
+    this._escapeActive = false;
+    // reset world loot consumption (fresh island)
+    if (this.world?.interactables) {
+      for (const it of this.world.interactables) {
+        if (it._consumed) { it._consumed = false; if (it.mesh) it.mesh.visible = true; }
+      }
+    }
     this.inventory = new Inventory(CONFIG.inventory.size);
     this.inventory.add('food', 4);
     this.inventory.add('water', 4);
@@ -684,7 +819,9 @@ export class Game {
     this.tank = new Tank(this.scene, 32, 46, { color: 0x3a4038, accel: 10, topSpeed: 11, yaw: Math.PI });
     this.combat = new Combat(this);
     this.quests.start('intro');
-    this.quests.start('supplies');
+    // no previously-completed quests -> supplies stays gated on intro
+    this.quests.syncUnlocks();
+    this.story.advanceChapter('ch1');
     this.state = 'playing';
     this.ui?.showHUD?.(true);
     this.ui?.showMainMenu?.(null);
@@ -712,6 +849,7 @@ export class Game {
   }
 
   onZombieKilled(zombie) {
+    this.story?.registerKill?.();
     // drop loot
     const count = Math.max(1, Math.floor(1 + zombie.def.reward / 8));
     const roll = Math.random();

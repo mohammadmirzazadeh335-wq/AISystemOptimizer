@@ -232,6 +232,8 @@ export class World {
       ring.position.set(z.cx, y, z.cz);
       this.scene.add(ring);
       this.zoneMesh.push(ring);
+      // floating zone label
+      this._label(z.name.toUpperCase(), z.cx, z.cz - z.r * 0.55, 9.5, '#e8eef2');
     }
   }
 
@@ -774,11 +776,37 @@ export class World {
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.3, 0.9), this.mats.whiteMetal);
     tail.position.set(-2.2, 0.5, 0);
     plane.add(tail);
-    const planeH = terrainHeight(z.cx + 14, z.cz - 2);
-    plane.position.set(z.cx + 14, planeH + 0.8, z.cz - 2);
+    // propeller at the nose (front, +x)
+    this._planeProp = new THREE.Group();
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x1c1a1a, roughness: 0.6, metalness: 0.5 });
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 0.08), propMat);
+      blade.rotation.x = (Math.PI * 2 / 3) * i;
+      this._planeProp.add(blade);
+    }
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), propMat);
+    this._planeProp.add(hub);
+    this._planeProp.position.set(2.5, 0.1, 0);
+    plane.add(this._planeProp);
+    // blinking beacon light on the tail
+    this._planeBeacon = new THREE.PointLight(0xff4444, 0, 9, 2);
+    this._planeBeacon.position.set(-2.2, 1.6, 0);
+    plane.add(this._planeBeacon);
+    const beaconMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff4444 }));
+    beaconMesh.position.set(-2.2, 1.35, 0);
+    plane.add(beaconMesh);
+    // plane-part loot chest (plane parts: engine, propeller, tires)
+    const partsX = z.cx + 14, partsZ = z.cz - 6;
+    this._chest('loot_plane_parts', partsX, partsZ, [
+      { item: 'metal', n: 5 }, { item: 'circuit', n: 2 }, { item: 'battery', n: 1 }, { item: 'plastic', n: 4 },
+    ], 'Plane Parts');
+    // plane activation interactable — always present, gated by story
+    const planeY = terrainHeight(z.cx + 14, z.cz - 2);
+    plane.position.set(z.cx + 14, planeY + 0.8, z.cz - 2);
     plane.rotation.y = Math.PI / 2;
     this.scene.add(plane);
     this.plane = plane;
+    this.interactables.push({ id: 'plane_activate', type: 'plane', name: 'Plane', x: z.cx + 14, z: z.cz - 2, mesh: plane, data: null });
   }
 
   _outerScatter() {

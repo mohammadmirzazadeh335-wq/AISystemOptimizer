@@ -351,6 +351,13 @@ export class ZombieManager {
     this.activeCount = active;
   }
 
+  // spawn a single zombie (used for the airport ambush)
+  spawn(type, x, z) {
+    const z2 = new Zombie(this.scene, type, x, z, this.rng);
+    this.zombies.push(z2);
+    return z2;
+  }
+
   nearest(x, z) { return null; }
 
   // spawn based on zones (called at world init)
@@ -366,6 +373,8 @@ export class ZombieManager {
       else if (zone.id === 'barracks') count = 11;
       else if (zone.id === 'beach') count = 6;
       else if (zone.id === 'airport') count = 6;
+      else if (zone.id === 'hotel') count = 6;
+      else if (zone.id === 'research') count = 8;
       for (let i = 0; i < count; i++) {
         const ang = rng() * Math.PI * 2;
         const rad = rng() * (zone.r * 0.8);

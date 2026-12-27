@@ -212,3 +212,45 @@ html, body, #game-root, #ui-root { width: 100%; height: 100%; overflow: hidden; 
 .next-stage { display: block; font-size: 11px; color: #ffd98a; margin-bottom: 3px; }
 .done-label { color: #a8e0a8; font-size: 12px; }
 #shelter-list .craft-row.done { border-color: rgba(90,208,106,0.30); }
+
+/* ============================================================
+   v3.1 — dialogue, chapter banner, escape cinematic
+   ============================================================ */
+#dialogue-box {
+  position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(16px);
+  width: min(820px, 86vw); padding: 12px 18px 13px; border-radius: 14px;
+  background: rgba(8, 12, 16, 0.88); border: 1px solid rgba(255, 217, 138, 0.35);
+  box-shadow: 0 12px 38px rgba(0,0,0,0.55); backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity .22s ease, transform .22s ease; z-index: 120;
+}
+#dialogue-box.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+#dialogue-box .speaker {
+  color: #ffd98a; font-size: 10px; letter-spacing: 2.5px; font-weight: 800; text-transform: uppercase; margin-bottom: 4px;
+}
+#dialogue-box .line { color: #eaf2f6; font-size: 15px; line-height: 1.5; font-weight: 600; }
+#chapter-banner {
+  position: absolute; left: 0; right: 0; top: 18%; text-align: center; pointer-events: none; z-index: 130;
+  opacity: 0; transform: translateY(14px); transition: opacity .5s ease, transform .5s ease;
+}
+#chapter-banner.visible { opacity: 1; transform: translateY(0); animation: bannerIn 4.2s ease forwards; }
+#chapter-banner .banner-kicker { color: #d9e6ee; font-size: 11px; letter-spacing: 6px; font-weight: 800; text-shadow: 0 2px 8px #000; }
+#chapter-banner .banner-title { color: #ffd98a; font-size: clamp(30px, 6vw, 52px); letter-spacing: 5px; font-weight: 900; text-shadow: 0 4px 18px rgba(0,0,0,.8); margin: 6px 0 10px; }
+#chapter-banner .banner-text { color: #dfe9ef; font-size: 15px; font-weight: 600; text-shadow: 0 2px 10px rgba(0,0,0,.9); max-width: 70vw; margin: 0 auto; line-height: 1.5; }
+@keyframes bannerIn { 0% { opacity: 0; transform: translateY(18px); } 12% { opacity: 1; transform: translateY(0); } 84% { opacity: 1; } 100% { opacity: 0; } }
+#escape-overlay {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 60%, rgba(20, 28, 34, 0.25), rgba(4, 6, 8, 0.92) 75%); z-index: 240; pointer-events: none;
+}
+#escape-overlay.visible { display: flex; }
+#escape-overlay .escape-inner { text-align: center; color: #f4f7fa; }
+#escape-overlay .escape-kicker { color: #ffd98a; letter-spacing: 5px; font-size: 12px; font-weight: 800; }
+#escape-overlay .escape-title { color: #fff; font-size: clamp(38px, 7vw, 64px); letter-spacing: 10px; font-weight: 900; margin: 12px 0 14px; text-shadow: 0 6px 30px rgba(0,0,0,.7); }
+#escape-overlay .escape-line { color: #d9e2e8; font-size: 17px; font-weight: 600; max-width: 62vw; margin: 0 auto; line-height: 1.6; }
+
+/* ── v3.1 quest log strip ── */
+.story-strip {
+  background: rgba(20, 28, 36, 0.65); border: 1px solid rgba(255, 217, 138, 0.22);
+  border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px;
+}
+.story-strip .story-row { display: flex; justify-content: space-between; gap: 10px; color: #ffe0a0; letter-spacing: 0.4px; }
+.story-strip .story-row.muted { color: #93a6b3; margin-top: 4px; }
