@@ -18,6 +18,11 @@ export class Weather {
     this.rain = false;
     this.fogNear = 60;
     this.fogFar = 200;
+    // cached objects — recreated once, updated in place (avoid per-frame GC churn)
+    this._fog = null;
+    this._skyTopInst = new THREE.Color();
+    this._skyBottomInst = new THREE.Color();
+    this._sunColorInst = new THREE.Color();
     this._build();
   }
 
@@ -58,26 +63,21 @@ export class Weather {
     this.time = (this.time + this.speed * dt) % 1;
   }
 
-  // color helpers -------------------------------------------
+  // color helpers — write into cached Color instances (no per-frame allocations)
   _skyTopColor() {
-    const t = this.time;
-    // dawn 0.0-0.18 → orange/pink; day; dusk 0.82-1.0 → orange; night
-    if (this.isNight()) return new THREE.Color(0x1a2438);
-    if (this.isDawn()) return new THREE.Color(0x6a86a8);
-    if (this.isDusk()) return new THREE.Color(0x5a6a9a);
-    return new THREE.Color(0x3d6a8e);
+    const night = this.isNight();
+    this._skyTopInst.setHex(night ? 0x1a2438 : this.isDawn() ? 0x6a86a8 : this.isDusk() ? 0x5a6a9a : 0x3d6a8e);
+    return this._skyTopInst;
   }
   _skyBottomColor() {
-    const t = this.time;
-    if (this.isNight()) return new THREE.Color(0x141a28);
-    if (this.isDawn()) return new THREE.Color(0xe8a878);
-    if (this.isDusk()) return new THREE.Color(0xf09a5c);
-    return new THREE.Color(0xbfd4dc);
+    const night = this.isNight();
+    this._skyBottomInst.setHex(night ? 0x141a28 : this.isDawn() ? 0xe8a878 : this.isDusk() ? 0xf09a5c : 0xbfd4dc);
+    return this._skyBottomInst;
   }
   _sunColor() {
-    if (this.isNight()) return new THREE.Color(0x5a6a8a);
-    if (this.isDawn() || this.isDusk()) return new THREE.Color(0xffd090);
-    return new THREE.Color(0xfff0c0);
+    const night = this.isNight();
+    this._sunColorInst.setHex(night ? 0x5a6a8a : (this.isDawn() || this.isDusk()) ? 0xffd090 : 0xfff0c0);
+    return this._sunColorInst;
   }
 
   apply(dt, playerPos) {
@@ -129,8 +129,17 @@ export class Weather {
     else if (this.weather === 'cloudy') { near = cloudyNear; far = cloudyFar; }
     else { near = clearNear; far = clearFar; }
     this.fogNear = near; this.fogFar = far;
-    this.game.scene.fog = new THREE.Fog(this.isNight() ? 0x141a28 : 0xb8c4c0, near, far);
-    this.game.scene.background = new THREE.Color(this.isNight() ? 0x0c1018 : 0xb8c4c0);
+    // update fog in place — creating THREE.Fog every frame forces GPU re-allocs
+    const nightNow = this.isNight();
+    if (!this._fog && this.game.scene.fog) this._fog = this.game.scene.fog;
+    if (!this._fog) { this._fog = new THREE.Fog(0xb8c4c0, near, far); this.game.scene.fog = this._fog; }
+    this._fog.color.setHex(nightNow ? 0x141a28 : 0xb8c4c0);
+    this._fog.near = near; this._fog.far = far;
+    if (this.game.scene.background instanceof THREE.Color) {
+      this.game.scene.background.setHex(nightNow ? 0x0c1018 : 0xb8c4c0);
+    } else {
+      this.game.scene.background = new THREE.Color(nightNow ? 0x0c1018 : 0xb8c4c0);
+    }
 
     // sky dome colors
     if (this.game.world && this.game.world.sky && this.game.world.sky.material) {

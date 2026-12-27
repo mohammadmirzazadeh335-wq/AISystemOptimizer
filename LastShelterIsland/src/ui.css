@@ -254,3 +254,28 @@ html, body, #game-root, #ui-root { width: 100%; height: 100%; overflow: hidden; 
 }
 .story-strip .story-row { display: flex; justify-content: space-between; gap: 10px; color: #ffe0a0; letter-spacing: 0.4px; }
 .story-strip .story-row.muted { color: #93a6b3; margin-top: 4px; }
+
+/* ── Debug panel (F3) ── */
+#debug-panel {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 500; pointer-events: none;
+  background: rgba(8, 12, 14, 0.88); border: 1px solid rgba(255, 217, 138, 0.35);
+  border-radius: 10px; padding: 10px 14px; color: #e8f0f4;
+  font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.55;
+  min-width: 420px; backdrop-filter: blur(6px);
+  box-shadow: 0 8px 30px rgba(0,0,0,.55);
+}
+#debug-panel.hidden { display: none; }
+#debug-panel .dbg-title {
+  color: #ffd98a; letter-spacing: 2.5px; font-weight: 800; font-size: 11px;
+  text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,.12);
+  padding-bottom: 6px; margin-bottom: 8px; display: flex; justify-content: space-between;
+}
+#debug-panel .dbg-title small { color: rgba(255,255,255,0.45); font-weight: 600; }
+#debug-panel .dbg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 18px; }
+#debug-panel .dbg-row { display: flex; justify-content: space-between; gap: 8px; }
+#debug-panel .dbg-row b { color: #a8d8c0; font-weight: 600; }
+#debug-panel .dbg-warn { color: #ff9a7a; }
+#debug-panel .dbg-ok { color: #a8e0a8; }
+#debug-panel .dbg-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,0.45); font-size: 10px; }
+@media (max-width: 700px) { #debug-panel { font-size: 10px; min-width: 300px; } }

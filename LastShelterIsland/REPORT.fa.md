@@ -362,3 +362,42 @@ Raven Mansion · Kestrel Crossing · Whisperwood · Ashford Yards · Raven Barra
   - مدل‌های خارجی با مجوز مشخص معرفی نشده‌اند — تمام مدل‌ها procedural هستند.
   - بررسی Low/Medium/High perf بصری نکرده‌ام (نبود مرورگر)
   - لایه موسیقی مستقل برای صحنه‌ی شب/کوپاژ هنوز ویژه‌ی آهنگ پشت‌زمینه نیست (آگاهانه — اصل V3.2)
+
+---
+
+## V3.3 — تست واقعی و عملکرد (Real-world testing & performance)
+
+> این بخش صادقانه درباره‌ی خروجی‌های فعلی و محدودیت‌های محیط است.
+
+### ۱. Electron / نسخه Windows
+- `electron/main.js` + `electron/preload.js` — کپی‌شونده واقعی برای نسخه‌ی Desktop (با fullscreen، menu، IPC bridge برای save/load و app info).
+- `assets/icon.png` (1024×1024) — آیکون اختصاصی.
+- `package.json` — script `desktop:build` → `npm run build && electron-builder --win` (nsis, Windows x64).
+- `electron-build/` gitignored — خروجی ساخت.
+- ⚠️ **چون sandbox اجازه دانلود Electron/NSIS را نداد، Setup.exe **ساخته نشده** و باینری هنوز تأیید نشده است. در سیستم Windows: `npm install && npm run desktop:build` — خروجی نهایی داخل `electron-build/`.
+
+### ۲. Web
+- `npm run build` → `dist/` (استاتیک، بدون backend) — آماده برای host روی هر سرور استاتیک.
+- favicon: `public/icon.png`.
+
+### ۳. Debug Panel (F3)
+- قابل دستیابی با F3 — FPS instant/avg، Draw Calls، مثلث‌های رندرشده، تعداد زامبی‌های زنده، object count مرئي، Quality، Time of day، Weather، مختصات بازیکن، وضعیت Save/مسیر ذخیره — از `renderer.info` / `scene.traverse` واقعی.
+- پنل خاموش/روشن توسط F3 — در نسخه نهایی خاموشی پیش‌فرض.
+- در jsdom/smoke پنل نادیده است (FakeRenderer) — طبق اصل پروژه، بدون FPS جعلی.
+
+### ۴. بهینه‌سازی‌ها اعمال‌شده در V3.3
+- weather.js: پرش THREE.Fog/Color از ساخت مجدد در هر frame به reuse in-place (کاهش GC churn).
+- Effects quality gates موجود (rain/stars/dust/clouds در حالت Low) شفاف‌سازی شد.
+- پیشگام‌سازی `renderer.shadowMap.needsUpdate` پس از تغییر shadow map size.
+- Footprint fade/pool — اشیای نبودند مستقل از مدل mesh (شفاف شدن) نگه نداشتند object leak فقط در مسیر render.
+- Persist abstraction: localStorage (web) ↔ userData file (Electron) — بدون تغییر UI.
+
+### ۵. محدودیت‌ها (صادقانه)
+- Playwright/Chromium **نصب نشد** — تست واقعی مرورگر/WebGL **انجام نشده**.
+- Electron/NSIS **نصب نشد** — Setup.exe **ساخته نشده**.
+- هیچ FPS نهایی گزارش نمی‌شود — فقط پارامتر/شرایط.
+- بهینه‌سازی بیشتر از مورد: water vertex updates/computeVertexNormals هر frame هنوز مشغول است (48×48 grid — Acceptable در کیفیت Medium/High؛ عدم اندازه‌گیری واقعی).
+
+### ۶. تست‌ها
+- smoke: **156 چک** (همه‌ی چیز V3.2 حفظ + persistence paths).
+- Web build: سبز (JS 712.46 kB / gzip 189.22 kB، CSS 17.38 kB / gzip 4.32 kB).

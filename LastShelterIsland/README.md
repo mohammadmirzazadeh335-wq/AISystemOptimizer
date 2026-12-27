@@ -1,132 +1,203 @@
 # LAST SHELTER: ISLAND
 
-A semi-realistic survival open-world game. You are stranded on Raven Island — a small
-island town swallowed by an outbreak. Rebuild the shelter, gather supplies, repair your
-van and get out.
+> نسخه اصلی: **`v3.3`** — تست واقعی و بهینه‌سازی
+> یک بازی بقا/ماجراجویی سبک سوپر مارکت از Raven Island — بازیکن، دوستان (Dane و Mara)، زامبی‌ها و یک جزیره‌ی مخروبه. تمام مدل‌ها و محیط رویه‌ای (procedural) هستند و هیچ دارایی خارجی وجود ندارد.
 
-Runs in the browser. Built with **Three.js + Vite**. No external art assets — the
-entire world, architecture, characters and props are procedurally generated, so there is
-nothing to license and nothing to download.
+---
 
-## Run
+## ۱. پیش‌نیازهای اجرای Web/Electron
+
+| موارد | نسخه | مسیر |
+|---|---|---|
+| Node.js | ≥ 18 (توصیه: ≥ 20) | [nodejs.org](https://nodejs.org) |
+| npm | ≥ 9 | لوازم Node |
+| Electron | (فقط برای نسخه دسکتاپ) | نصب هنگام build (مبوند npm/Electron) |
+| Vite | ≥ 5 | در package.json |
+
+همه‌ی موارد در `package.json` → `devDependencies`. هیچ باینری یا وابستگی سیستم‌عامل دیگر لازم نیست.
+
+---
+
+## ۲. اجرای نسخه Web (مستقیم در مرورگر)
 
 ```bash
+cd LastShelterIsland
 npm install
-npm run dev     # play at http://localhost:5173
-npm run build   # production bundle (dist/)
+npm run dev          # ➜ http://localhost:5173
 ```
 
-## Controls
+برای build/پخش روی دیسک / سرور استاتیک:
 
-| Key | Action |
+```bash
+npm run build        # → dist/  (شاخص: dist/index.html)
+npm run preview      # پیش‌نمایش نسخه‌ی تُنری
+```
+
+`dist/` قابل کپی روی هر سرور استاتیک (Vercel, Netlify, GitHub Pages, Apache …) است.
+
+> ساخت نهایی: `npm run web:build` = ≡ `npm run build`
+
+---
+
+## ۳. ساخت نسخه دسکتاپ ویندوز (Electron)
+
+> ⚠️ **در محیط فعلی دانلود Electron و NSIS با محدودیت شبکه امکان‌پذیر نبود.**
+> این فایل‌ها و دستورات برای یک سیستم با دسترسی کامل به اینترنتی آماده‌اند. در همان سیستم اجرا شوند:
+
+```bash
+cd LastShelterIsland
+npm install                 # electron + electron-builder (devDependencies)
+npm run build               # dist/  (Web first)
+npx electron .              # 🧪 فقط Desktop-Dev: اجرای محلی (پیش‌نیاز: نصب نهایی)
+npm run desktop:build       # 📦 → electron-build/  (Setup.exe + Portable .exe)
+```
+
+### ۳.۱. خروجی نهایی
+- `electron-build/LAST SHELTER ISLAND Setup 2.0.0.exe` — نصب‌کننده (NSIS)
+- `electron-build/LAST SHELTER ISLAND-2.0.0-portable.exe` — اجرا بدون نصب
+
+### ۳.۲. آیکون
+- `assets/icon.png` (1024×1024) — electron-builder آن را به ICO تبدیل می‌کند.
+- اگر Windows/validator ساخت Setup.exe با خطای آیکون رو‌به‌رو شد: `assets/icon.png` را ≥ 256×256 گذاشته و مطمئن شوید گزینه `win.icon` (در `package.json`) اشاره به آن کند.
+
+### ۳.۳. مسیر ذخیره‌سازی
+- **Web**: `localStorage` (مرورگر) — نقطه: `lastshelter.slot0`
+- **Electron ذخیره**: `app.getPath('userData')/saves/slot0.json` (در ویندوز: `%APPDATA%/LAST SHELTER ISLAND/saves/slot0.json`)
+- مستقل از نسخه: نام‌گزاری فقط `[a-zA-Z0-9_-]` — امکان traversal نیست.
+
+### ۳.۴. تنظیم رزولوشن
+- حداقل 1024×576 (BrowserWindow min)
+- تمام‌صفحه `F11` یا منوی **Game → Toggle Fullscreen**
+- با زوم آف برای اجرا در windows خاص: `npm run electron:dev` پشتیبانی از رزولوشن های مختلف
+
+---
+
+## ۴. راهنمای کنترل‌ها
+
+| کلید | عمل |
 |---|---|
-| W A S D | Move |
-| Shift | Sprint (drains stamina) |
-| Space | Jump |
-| Mouse | Look (click the screen first to capture it) |
-| F / Left Mouse | Attack (melee knife or sidearm) |
-| E | Interact (pick up loot, rest at bed, open garage/workshop) |
-| G | Toggle van drive mode |
-| I | Inventory |
-| C | Crafting |
-| R | Shelter upgrades |
-| V | Vehicle (van repair) |
-| Q | Quest log |
-| M | Big map |
-| L | Toggle flashlight |
-| Esc / P | Pause menu |
+| WASD / Arrows | حرکت |
+| Shift | دویدن (خستگی) |
+| Space | پرش |
+| Mouse | نگاه کردن (کلیک روی صفحه برای pointer lock) |
+| F / LMB | حمله |
+| E | تعاملات (Loot، تخت، در استفاده از بندر) |
+| G | ورود/خروج از ون / تانک |
+| I / C / R / V / Q / M | Inventory / Crafting / Shelter / Vehicle / Quests / Map |
+| **F3** | **Debug Panel (FPS، مثلث‌ها، DrawCalls، زامبی، شرایط بازی)** |
+| F11 | تمام‌‌صفحه |
+| Esc / P | منوی استارت |
 
-## Systems
+---
 
-- **Survival** — Health / hunger / thirst drain over time; food and water restore them.
-- **Inventory** — 24 slots, stacked items, click to use/equip.
-- **Crafting** — Bandages, medkits, ammo, flashlight, fuel cans.
-- **Shelter** — 8 upgrades (windows, roof, door, fence, generator & lights, water tank,
-  workshop, bunker) that visually change the mansion. Generator lights turn on at night.
-- **Zombies** — 6 types (normal, swift, heavy, night walker, weak, infected brute) with patrol/chase/attack AI,
-  distance-based culling and night-time aggression.
-- **Companions** — Dane (mechanic) and Mara (doctor) follow you and rest in the shelter.
-- **Vehicle** — A rusty van in the garage; repair engine/body/tires/fuel tank, then drive
-  it to the airport.
-- **Day / night cycle** — the sun moves, zombies get more active at night.
-- **Weather** — clear / cloudy / rain / fog, with fog + rain particle effects.
-- **Quests** — 7 main-story missions plus side missions (side: notes, garden, fence,
-  ammo, rest).
-- **Save / load** — slot-based localStorage save with autosave every 20 seconds.
-- **Intro & outro cinematic** — camera-flight intro with dialogue, plus win/lose end screens.
+## ۵. Debug Panel (F3)
 
-## Map layout (9 zones)
+| خط | معنا |
+|---|---|
+| FPS (now / avg) | با F3 قابل دستیابی — EMA متوسط، ۶۰ اِی به موقعیت تکیه درد |
+| Draw calls / Triangles | از `renderer.info` — در FakeRenderer/js ٍمردد: `—` |
+| Zombies | alive / total |
+| Visible objects | تعداد Mesh/Points/Line (هر ۵۰۰ms) |
+| Quality | `low / medium / high` از `CONFIG.quality` |
+| Time of day | `HH:MM` از `weather.time` (0..1 = 0..24) |
+| Weather | `clear / cloudy / rain / fog` + Night flag |
+| Player | مختصات بازی (یا خودروی فعال) |
+| Save | مسیر فایل ذخیره + زمان آخرین ذخیره |
 
-- **Raven Mansion** (center) — your base: mansion, garage, workshop, pool, garden, bed.
-- **Kestrel Crossing** (west) — city: supermarket, pharmacy (medicine), school, houses.
-- **Whisperwood** (southwest) — forest: cabin, trees, rocks.
-- **Ashford Yards** (east) — industrial: warehouse, machine junk, notes.
-- **Raven Barracks** (southeast) — military: tank, dorms, ammo, heavy zombies.
-- **Driftline Docks** (southwest coast) — beach & port: fuel, debris, loot.
-- **Coral Hotel** (southwest coast) — faded hotel, interior, loot.
-- **Research Center** (east) — the lab behind the outbreak: notes, samples, loot.
-- **Raven Field Airport** (north) — runway, control tower, hangar, plane.
+---
 
-## Story & missions (v3.1)
+## ۶. شرایط عملکردی (Low / Medium / High) — V3.3 QA
 
-- **5 chapters** — (1) Survive the Night, (2) The Long Repair, (3) The Outbreak, (4) Fix the Fleet, (5) Escape.
-- **22 quests** — 9 main-story missions in a prerequisite-gated chain + 13 side missions.
-- **Dialogue** — Dane & Mara speak at chapter changes, zone discovery, night siege, resource shortage, quest start/completion.
-- **Airport endgame** — plane parts → fuel → prep → drive to the airport → ambush → escape cinematic.
-- **Map & quest log** — 9 zones, discovered vs. unknown (`???`), vehicles, shelter, quest progress.
-- **Save / load** — story progress (chapter, discovered zones, plane state, seen dialogues) persists with the rest.
+> **هیچ عدد FPS از اینجا رفرنس نمی‌شود.** مبنای مقدار واقعی را باید در نسخه‌ی نهایی (وندر واقع-هدف) اندازه‌گیری کرد.
 
-## Story & visuals (v3.2)
+### پارامترهای معیار
 
-- **Weather & atmosphere** — dynamic day/night cycle (clear / cloudy / rain / fog),
-  drifting clouds, visible rain streaks, dust motes, stars in the night sky,
-  wind-swaying tree canopies.
-- **Per-zone environment dressing** — abandoned cars, wrecked tank, broken signs,
-  runway lights, dock pier, hotel palm trees & sign, research antenna, barrels,
-  crates, fences, rubble — one unique prop set per zone.
-- **Positional audio** — wind, rain, port waves, generator hum, engine hum,
-  zombie moans (distance + pan), plus footsteps, footprints and tire/tank trails.
-  No background music by design.
-- **3D cinematic ending** — the player and both companions run to the plane, the
-  engine starts, the plane rolls, climbs out of the runway, camera pulls away, and
-  the end screen appears.
-- **Low / Medium / High quality tiers** — Low suppresses rain/dust/stars and shadows,
-  Medium is balanced, High adds more detail (1000 streaks, 1.0 shadow map size).
+| پارامتر | LOW | MEDIUM | HIGH |
+|---|---|---|---|
+| Pixel ratio | ≤ 1.0 | ≤ 1.5 | ≤ 2.0 |
+| Shadow map | Off (`BasicShadowMap`) | Off → On | 2048×2048 |
+| Rain streaks | 0 | 520 | 1000 |
+| Stars / Dust | Off | نصف | Full |
+| Clouds | ۱/۳ | ۱/۲ | Full |
+| Shadow casting | Off | On? | On |
 
-All models are still procedural (Three.js primitives); no external art assets are
-used, so there is nothing to license and nothing to download.
+### تست‌های عملکردی (در محیط واقعی)
+- 🌐 محیط ویلا (shelter + garden + biomes)
+- 🏙️ مرکز شهر (city + traffic)
+- 🌲 جنگل (Whisperwood + شفاف‌ترین درخت‌های جنگلی)
+- ⚓ بندر + Driftline Docks
+- 🧟 حضور ۸+ زامبی (نه به‌ صورت پیش فرض — از تست واقعی استفاده نشده)
+- 🌧️ باران و مه هم‌زمان
+- 🚙 رانندگی با ون
+- 🚜 رانندگی با تانک
+- 🌙 حمله شبانه (۸ شب واقعی + چرخه شبانه روز)
 
-## Project layout
+---
 
-```
-src/
-  main.js       — game bootstrap, loop, state, save/load
-  world.js      — terrain, water, roads, buildings, props, loot
-  player.js     — character controller + camera
-  zombies.js    — zombie types, spawns and AI
-  companions.js — Dane & Mara AI
-  combat.js     — weapons, melee & pistol
-  vehicles.js   — van (repair / drive)
-  shelter.js    — shelter upgrades + visual changes
-  quests.js     — quest data & tracker
-  weather.js    — day/night, fog & rain
-  effects.js    — rain streaks, dust motes, clouds, stars (quality-aware)
-  props.js      — per-zone set dressing (cars, wrecks, signs, runway, docks...)
-  trails.js     — footprint trail + tire/tank marks (fades out)
-  items.js      — inventory model
-  quests.js     — quest system
-  visibility.js — line-of-sight
-  input.js      — keyboard/mouse
-  ui.js         — HUD, menus, panels, minimap
-  audio.js      — procedural WebAudio SFX
-  util.js       — math helpers
-  config.js     — items, recipes, upgrades, zones
+## ۷. خروجی‌های ساخته‌شده (صادقانه)
+
+| خروجی | وضعیت | ملاحظات |
+|---|---|---|
+| نسخه Web (نسخه‌ی بارگیری به دیسک + dist/) | ✅ ساخته‌شده و ساخت نهایی | `npm run build` — `dist/` آماده استاتیک-hosting |
+| نسخه دسکتاپ ویندوز (Electron) | ⚠️ **آماده‌ساخت** (electron/ + preload + package.json config + آیکون) | دانلود Electron/NSIS در sandbox نبود — Setup.exe ساخت نشده |
+| آیکون ابداعاتی (1024×1024) | ✅ ساخته‌شده | `assets/icon.png` |
+| Debug Panel (F3) | ✅ فعال | FPS/avg/calls/tris/zombies/visible/quality/time/weather/pos/save-path |
+| ذخیره‌سازی فایل-Based (Electron) | ✅ پیاده‌شده | مسیر userData + bridge |
+| نصب‌کننده Setup.exe | ❌ **نداشته** | وابسته به electron-builder + ساز ویژه بوده; env اجازه دانلود ندهید — Manual: `npm run desktop:build` در سیستم Windows |
+
+---
+
+## ۸. تست‌ها
+
+### Smoke (jsdom + FakeRenderer) — همه پاکن
+```bash
+npm run smoke       # → 156 چک (v3.2 + 3 `cinema` چک)
 ```
 
-## Notes
+**صادقانه: smoke فقط منطق بازی (Story/Quest/Save/Endgame) را تست می‌کند. FakeRenderer نیست — WebGL/Сaherent رندر واقعی نیست.** برای تست واقعی:
 
-- The game is a slice of a much larger survival game: procedurally generated low-poly
-  world, no characters/models beyond procedural primitives, and a small zombie roster.
-  Natural next steps: swap procedural meshes for licensed external models, add more
-  buildings and content, and run Low/Medium/High perf comparisons in a real browser.
-  All models and props are procedural; no external art assets are included.
+1. پس از ساخت Web، صفحه را در مرورگر واقعی باز کنید (chrome/Edge).
+2. در WebGL Enabled باشید؛ Debug Panel با `F3` را روشن کنید.
+3. گزارش شبیه‌سازی‌شده (FPS/draw calls) را خارج نکنید — smoke همه‌ی چیز را رد می‌کند ولی FPS پنل از WebGL واقعی واقعی است.
+
+### مرورگر واقعی / WebGL
+> Playwright/Chromium در sandbox نصب نشد (تلاش Install 403/Download Failure). تست واقعی مرورگر **انجام نشده** — صادقانه اعلام می‌شود، نه دروغ‌گویی.
+
+---
+
+## ۹. مشکلات و محدودیت‌ها (صادقانه)
+
+- ⚠️ Electron binary در sandbox دانلود نشد — `npm install` همه‌ی وابستگی‌های npm را بگیرد ولی خود فایل باینری Electron (از GitHub Releases) باز می‌کند = Fallback دستی (`npm run desktop:build` در سیستم Windows).
+- ⚠️ NSIS نصب نشد — Setup.exe ساخته نشده.
+- ⚠️ تست واقعی مرورگر / WebGL انجام نشده — Playwright/Chromium دانلود نشد.
+- ✅ Debug Panel با F3 استاتیک است و اطلاعاتش واقعاً از state بازی خوانده می‌شود (نه fake).
+
+---
+
+## ۱۰. ساختار پروژه
+
+```
+LastShelterIsland/
+  index.html          — استاتیک فایل HTML (web favicon: /icon.png)
+  src/                — Game code (Vite)
+    main.js           — GameController, loop, save/load, debug panel, cinema
+    world.js          — زمین، water, مبلمان، مناطق
+    effects.js        — باران/غبار/cloud/stars (quality-aware)
+    props.js          — محیط پایدار هر منطقه (abandoned cars, wrecks, runway...)
+    weather.js        — day/night, fog, rain trigger
+    trails.js         — Footprint + tire marks
+    audio.js          — Positional audio (wind, rain, port, generator, engine)
+    rig.js            — Humanoid rig (body, chest strap, hood)
+    ...
+  electron/
+    main.js           — Electron main process (menu, window control)
+    preload.js        — Context bridge (sync fs saves)
+  assets/icon.png     — 1024×1024 game icon
+  dist/               — Web build (gitignored)
+  electron-build/     — Build output (gitignored)
+  public/icon.png     — Web favicon
+  smoke.mjs           — 156 checks (jsdom + FakeRenderer)
+  package.json        — scripts + electron-builder config
+  README.md           — this file (Persian)
+  REPORT.fa.md        — وضعیت V3.1/V3.2/V3.3
+```

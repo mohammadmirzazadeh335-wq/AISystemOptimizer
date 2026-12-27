@@ -10,6 +10,7 @@ import { Story } from './story.js';
 import { Weather } from './weather.js';
 import { Effects } from './effects.js';
 import { FootprintTrail } from './trails.js';
+import { readSave, writeSave, hasSave as hasSaveFile, appSavePath } from './persist.js';
 import { Visibility } from './visibility.js';
 import { World, terrainHeight } from './world.js';
 import { Player } from './player.js';
@@ -106,6 +107,15 @@ export class Game {
     this.died = false;
     this.won = false;
     this.cinemaActive = false;
+    this._debugPanel = null;
+    this._debugVisible = false;
+    this._fpsAvg = 60;
+    this._fpsInstant = 60;
+    this._fpsCounter = 0;
+    this._fpsTime = 0;
+    this._visibleCount = 0;
+    this._visibleT = 0;
+    this._lastSaveAt = null;
     this.cinema = null;
     this._fadeEl = null;
     this.time = 0;
@@ -410,6 +420,10 @@ export class Game {
     // HUD refresh
     this.ui?.updateHUD?.(this);
 
+    // debug panel toggle + refresh (works in any state)
+    if (this.input.toggleDebug) this._toggleDebug();
+    this._updateDebug(dt);
+
     // clear edge triggers
     this.input.endFrame();
   }
@@ -466,6 +480,111 @@ export class Game {
 
   render() {
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // ---------- debug panel (F3) ----------
+  _ensureDebugPanel() {
+    if (this._debugPanel) return this._debugPanel;
+    const el = document.createElement('div');
+    el.id = 'debug-panel';
+    el.className = 'hidden';
+    el.innerHTML = `
+      <div class="dbg-title"><span>⚙ DEBUG</span><small>F3 to hide</small></div>
+      <div class="dbg-grid">
+        <div class="dbg-row"><span>FPS (now)</span><b id="dbg-fps">—</b></div>
+        <div class="dbg-row"><span>FPS (avg)</span><b id="dbg-avg">—</b></div>
+        <div class="dbg-row"><span>Draw calls</span><b id="dbg-calls">—</b></div>
+        <div class="dbg-row"><span>Triangles</span><b id="dbg-tris">—</b></div>
+        <div class="dbg-row"><span>Zombies</span><b id="dbg-zomb">—</b></div>
+        <div class="dbg-row"><span>Visible objects</span><b id="dbg-visible">—</b></div>
+        <div class="dbg-row"><span>Quality</span><b id="dbg-quality">—</b></div>
+        <div class="dbg-row"><span>Time of day</span><b id="dbg-time">—</b></div>
+        <div class="dbg-row"><span>Weather</span><b id="dbg-weather">—</b></div>
+        <div class="dbg-row"><span>Player</span><b id="dbg-pos">—</b></div>
+        <div class="dbg-row"><span>Save</span><b id="dbg-save">—</b></div>
+        <div class="dbg-row"><span>State</span><b id="dbg-state">—</b></div>
+      </div>
+      <div class="dbg-foot">Last save: <span id="dbg-last-save">—</span> · Autosave every 20s</div>
+    `;
+    document.body.appendChild(el);
+    this._debugPanel = el;
+    return el;
+  }
+
+  _toggleDebug() {
+    const el = this._ensureDebugPanel();
+    this._debugVisible = !this._debugVisible;
+    el.classList.toggle('hidden', !this._debugVisible);
+  }
+
+  _updateDebug(dt) {
+    if (!this._debugVisible || !this._debugPanel) return;
+    const el = this._debugPanel;
+    const set = (id, v) => { const e = el.querySelector(id); if (e && e.textContent !== String(v)) e.textContent = v; };
+
+    // FPS — instant + rolling average (EMA)
+    const now = performance.now();
+    // rolling average via EMA
+    const raw = 1 / Math.max(dt, 0.001);
+    this._fpsInstant = raw;
+    this._fpsAvg += (raw - this._fpsAvg) * 0.06;
+    set('#dbg-fps', this._fpsInstant.toFixed(0));
+    set('#dbg-avg', this._fpsAvg.toFixed(0));
+
+    // draw calls / triangles (only if the renderer reports them)
+    const info = this.renderer?.info?.render;
+    set('#dbg-calls', info ? info.calls : '—');
+    set('#dbg-tris', info ? (info.triangles >= 1000000 ? (info.triangles / 1000000).toFixed(1) + 'M' : info.triangles.toLocaleString()) : '—');
+
+    // zombies
+    const alive = this.zombies?.zombies?.filter(z => !z.dead)?.length ?? 0;
+    const total = this.zombies?.zombies?.length ?? 0;
+    set('#dbg-zomb', `${alive} / ${total}`);
+
+    // visible objects — throttled (every 30 frames) to avoid traverse cost
+    if (!this._visibleT) this._visibleT = performance.now();
+    if (now - this._visibleT > 500) {
+      this._visibleT = now;
+      let count = 0;
+      const scene = this.scene;
+      if (scene) {
+        scene.traverse((obj) => {
+          if (obj.visible && (obj.isMesh || obj.isPoints || obj.isLine || obj.isSprite)) count++;
+        });
+      }
+      this._visibleCount = count;
+    }
+    set('#dbg-visible', this._visibleCount);
+
+    // quality
+    set('#dbg-quality', (this.quality || 'high').toUpperCase());
+
+    // time of day — 0..1 → 24h clock
+    const t = this.weather?.time ?? 0;
+    const hh = Math.floor(t * 24);
+    const mm = Math.floor((t * 24 - hh) * 60);
+    set('#dbg-time', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
+
+    // weather
+    const w = this.weather;
+    const human = w ? (w.weather === 'rain' ? 'Rain' : w.weather.charAt(0).toUpperCase() + w.weather.slice(1)) : '—';
+    set('#dbg-weather', human + (w?.isNight?.() ? ' · Night' : ''));
+
+    // player pos
+    const p = this._driveTarget?.driving ? this.activeVehicle : this.player;
+    const px = p?.x ?? p?.pos?.x ?? 0;
+    const pz = p?.z ?? p?.pos?.z ?? 0;
+    set('#dbg-pos', `${px.toFixed(1)}, ${pz.toFixed(1)}`);
+
+    // save status
+    const savePath = appSavePath();
+    const lastSave = this._lastSaveAt ? Math.round((performance.now() - this._lastSaveAt) / 1000) : null;
+    set('#dbg-save', lastSave == null ? '—' : `${lastSave}s ago`);
+    set('#dbg-last-save', lastSave == null ? '—' : `${lastSave}s ago`);
+
+    // state
+    set('#dbg-state', this.state || '—');
+    set('#dbg-last-save', savePath ? `${savePath} · ${lastSave == null ? '—' : lastSave + 's ago'}` : (lastSave == null ? '—' : `${lastSave}s ago`));
   }
 
   // ---------- input helpers ----------
@@ -971,13 +1090,14 @@ export class Game {
         won: this.won,
         consumedLoot: this.world.interactables.filter(i => i._consumed).map(i => i.id),
       };
-      localStorage.setItem(`lastshelter.${slot}`, JSON.stringify(data));
+      writeSave(slot, JSON.stringify(data));
+      this._lastSaveAt = performance.now();
     } catch (e) { /* ignore */ }
   }
 
   load(slot = 'slot0') {
     try {
-      const raw = localStorage.getItem(`lastshelter.${slot}`);
+      const raw = readSave(slot);
       if (!raw) return false;
       const data = JSON.parse(raw);
       this.time = data.time ?? 0;
@@ -1011,7 +1131,7 @@ export class Game {
     } catch (e) { return false; }
   }
 
-  hasSave(slot = 'slot0') { return !!localStorage.getItem(`lastshelter.${slot}`); }
+  hasSave(slot = 'slot0') { return hasSaveFile(slot); }
 
   // ---------- main flow ----------
   togglePause() {

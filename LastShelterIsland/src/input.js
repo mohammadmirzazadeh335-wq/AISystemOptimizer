@@ -20,6 +20,7 @@ export class Input {
     this.toggleShelter = false;
     this.toggleVehicle = false;
     this.togglePause = false;
+    this.toggleDebug = false;
     this.mouse = { x: 0, y: 0, down: false, dx: 0, dy: 0 };
     this.pointerLocked = false;
     this._setup();
@@ -57,6 +58,7 @@ export class Input {
       if (c === 'KeyG') this.toggleDrive = true;
       if (c === 'Escape') this.togglePause = true;
       if (c === 'KeyP') this.togglePause = true;
+      if (c === 'F3') this.toggleDebug = true;
     }
     // any keydown prevents browser scroll
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(c)) e.preventDefault();
@@ -83,6 +85,7 @@ export class Input {
     this.toggleDrive = false; this.toggleInventory = false; this.toggleCrafting = false;
     this.toggleMap = false; this.toggleQuests = false; this.toggleShelter = false;
     this.toggleVehicle = false; this.togglePause = false; this.toggleDrive = false;
+    this.toggleDebug = false;
     this.mouse.dx = 0; this.mouse.dy = 0;
   }
 }
