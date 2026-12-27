@@ -19,7 +19,7 @@ import { CompanionManager } from './companions.js';
 import { Shelter } from './shelter.js';
 import { Van } from './vehicle.js';
 import { Tank } from './tank.js';
-import { Combat } from './combat.js';
+import { Combat, WEAPONS } from './combat.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { audio } from './audio.js';
@@ -79,6 +79,8 @@ export class Game {
     this.effects = new Effects(this);
     this.playerTrail = new FootprintTrail(this.scene, 150);
     this._trailDist = 0;
+    this._aiming = false;
+    this._expectingUnlock = false;
     this._trailSide = 1;
     this._zombieMoanT = 0;
     this._engineMoanT = 0;
@@ -157,25 +159,85 @@ export class Game {
   _startLoop() {
     this._lastT = performance.now();
     const tick = (now) => {
-      const dt = Math.min(0.05, (now - this._lastT) / 1000);
-      this._lastT = now;
-      this.update(dt);
-      this.render();
+      try {
+        const dt = Math.min(0.05, (now - this._lastT) / 1000);
+        this._lastT = now;
+        this.update(dt);
+        this.render();
+      } catch (err) {
+        this._lastT = now;
+        _showRuntimeError(err);
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   }
 
   _initUI() {
-    // pointer lock request on canvas click
     const canvas = this.renderer.domElement;
-    window.addEventListener('click', () => { this.audio.resume?.(); });
+    document.addEventListener('click', () => { this.audio.resume?.(); });
     canvas.addEventListener('click', () => {
-      if (this.state === 'playing' && !this.paused && !(this._driveTarget?.driving) && !this.ui.currentPanel) {
-        canvas.requestPointerLock?.();
+      if (this.state === 'intro') { this._skipIntro(); return; }
+      if (this.state !== 'playing' || this.paused || this._driveTarget?.driving || this.ui?.currentPanel) return;
+      canvas.requestPointerLock?.();
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Esc / browser exit → release mouse and pause (user spec: Esc = pause/release)
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === canvas;
+      this.input.pointerLocked = locked;
+      if (!locked && !this._expectingUnlock &&
+          this.state === 'playing' && !this.paused &&
+          !(this._driveTarget?.driving) && !this.ui?.currentPanel && !this.cinemaActive) {
+        this.togglePause();
       }
     });
-    // mouse-look handled in update
+    // any key during intro skips it (→ straight to main menu)
+    window.addEventListener('keydown', () => {
+      if (this.state === 'intro') this._skipIntro();
+    });
+    // Menu/pause toggles run directly in the gesture — pointer lock re-acquire is
+    // only allowed inside a user-activation handler, not inside a rAF tick.
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (this.state !== 'playing' || this.cinemaActive) return;
+      const c = e.code;
+      const ui = this.ui;
+      if (c === 'KeyI') { ui.togglePanel('inventory'); e.preventDefault?.(); }
+      else if (c === 'KeyM') { ui.togglePanel('map'); e.preventDefault?.(); }
+      else if (c === 'KeyQ') { ui.togglePanel('quests'); e.preventDefault?.(); }
+      else if (c === 'KeyC') { ui.togglePanel('crafting'); e.preventDefault?.(); }
+      else if (c === 'KeyP') { this.togglePause(); e.preventDefault?.(); }
+      else if (c === 'Escape' && !document.pointerLockElement) {
+        if (ui?.currentPanel) ui.closePanel(ui.currentPanel);
+        else this.togglePause();
+        e.preventDefault?.();
+      }
+    }, true);
+  }
+
+  _skipIntro() {
+    if (this.state !== 'intro') return;
+    this.introPhase = 'done';
+    this.ui?.hideIntro?.();
+    this._showMainMenu();
+  }
+
+  // pointer lock sync — re-lock after panels / pauses close
+  _maybeRelock() {
+    if (this.state !== 'playing' || this.paused || this._driveTarget?.driving || this.ui?.currentPanel || this.cinemaActive) return;
+    if (this._expectingUnlock || this._noRelock) return;
+    const canvas = this.renderer.domElement;
+    if (document.pointerLockElement !== canvas) {
+      try { canvas.requestPointerLock?.(); } catch (e) {}
+    }
+  }
+
+  // programmatic lock-release (panels/pause) must not trigger the Esc handler
+  _releaseLock() {
+    this._expectingUnlock = true;
+    exitPointerLock();
+    setTimeout(() => { this._expectingUnlock = false; }, 120);
   }
 
   plantGarden() {
@@ -213,6 +275,7 @@ export class Game {
     // escape cinematic — frozen world behind overlay
     if (this.cinemaActive) {
       this._updateCinema(dt);
+      this.input.endFrame();
       return;
     }
     // input-based movement
@@ -224,36 +287,38 @@ export class Game {
       this.input.jump = this.input.key('Space') && !this.input._spaceHeld;
       this.input._spaceHeld = this.input.key('Space');
       this.input.interact = this.input.interact; // edge trigger already set
+      // aim state (held right mouse button)
+      this._aiming = !!this.input.aim && !(this._driveTarget?.driving);
 
       // mouse look
       if (document.pointerLockElement && !(this._driveTarget?.driving)) {
-        const sens = this.sensitivity ?? 0.9;
+        const sens = (this.sensitivity ?? 0.9) * (this._aiming ? 0.45 : 1);
         this.player.yaw -= this.input.mouse.dx * 0.0022 * sens;
         this.player.pitch = clamp(this.player.pitch - this.input.mouse.dy * 0.0016 * sens, -0.9, 0.95);
       }
 
-      // handle interactions
-      if (this.input.toggleInventory) this.ui.togglePanel('inventory');
-      if (this.input.toggleCrafting) this.ui.togglePanel('crafting');
-      if (this.input.toggleMap) this.ui.togglePanel('map');
-      if (this.input.toggleQuests) this.ui.togglePanel('quests');
-      if (this.input.toggleShelter) this.ui.togglePanel('shelter');
-      if (this.input.toggleVehicle) this.ui.togglePanel('vehicle');
-      if (this.input.togglePause) {
-        if (this.ui && this.ui.currentPanel) this.ui.closePanel(this.ui.currentPanel);
-        else this.togglePause();
+      // aim: narrow the FOV while holding RMB
+      if (!(this._driveTarget?.driving)) {
+        this.ui?.el_crosshair?.classList.toggle('aim', this._aiming);
+        const targetFov = this._aiming ? 46 : 68;
+        if (Math.abs(this.camera.fov - targetFov) > 0.1) {
+          this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 10);
+          this.camera.updateProjectionMatrix();
+        }
       }
+
+      // handle interactions
+      if (this.input.toggleVehicle) this.ui.togglePanel('vehicle');
       if (this.input.toggleFlashlight) {
         if (this.activeVehicle.driving) this.activeVehicle.toggleLights?.();
         else this.toggleFlashlight();
       }
+      if (this.input.reload) this._reload();
       if (this.input.interact) this._interact();
       if (this.input.toggleDrive) this.toggleDrive();
       if (!(this._driveTarget?.driving)) {
-        if (this.input.attack) this.combat.attack();
         if (this.mouseTriggerAttack()) this.combat.attack();
       }
-
       // world updates
       const driveTarget = this._driveTarget || this.van;
       if (driveTarget.driving) {
@@ -317,6 +382,8 @@ export class Game {
         this._trailDist += this.player._speedNorm * CONFIG.player.speed * (this.player.sprinting ? 1.35 : 1) * dt;
         if (this._trailDist >= stepDist) {
           this._trailDist = 0;
+    this._aiming = false;
+    this._expectingUnlock = false;
           const sprint = this.player.sprinting;
           if (this.audio.footstepReady()) {
             this.audio.footstep(0, sprint ? 0.34 : 0.24);
@@ -364,6 +431,8 @@ export class Game {
         const v = this._driveTarget;
         if (this._trailDist > 0.26 && Math.abs(v.speed) > 0.7) {
           this._trailDist = 0;
+    this._aiming = false;
+    this._expectingUnlock = false;
           this.playerTrail.add(v.x, v.z, v.yaw, { color: 0x0a0a08, opacity: 0.3, scale: v === this.tank ? 2.0 : 1.35 });
         }
       }
@@ -417,8 +486,16 @@ export class Game {
       this._introUpdate(dt);
     }
 
+    // clear aim visuals when not actively aiming
+    if (!this._aiming && this.ui?.el_crosshair?.classList.contains('aim')) this.ui.el_crosshair.classList.remove('aim');
+
     // HUD refresh
     this.ui?.updateHUD?.(this);
+    // interaction prompt (only when playing and no panel/pause)
+    if (this.ui?.setInteractPrompt) {
+      const show = this.state === 'playing' && !this.paused && !(this._driveTarget?.driving) && !this.ui?.currentPanel && !this.cinemaActive;
+      this.ui.setInteractPrompt(show ? this._nearestInteract() : null);
+    }
 
     // debug panel toggle + refresh (works in any state)
     if (this.input.toggleDebug) this._toggleDebug();
@@ -590,12 +667,12 @@ export class Game {
   // ---------- input helpers ----------
   isNight() { return this.weather.isNight(); }
 
-  _interact() {
+  // Nearest thing the player can interact with (item, vehicle, workshop, bed)
+  _nearestInteract() {
     const inVehicle = !!(this._driveTarget?.driving);
     const p = inVehicle ? this.activeVehicle : this.player.pos;
     const posX = p.x;
     const posZ = p.z;
-    // find nearest interactable within range
     let best = null, bestD = Infinity;
     for (const it of this.world.interactables) {
       if (it._consumed) continue;
@@ -603,47 +680,50 @@ export class Game {
       if (it.interior) {
         const interior = this.world.interiors.find(i => i.id === it.interior);
         if (!interior) continue;
-        const inside = interior.inside(posX, posZ);
-        if (!inside) continue;
+        if (!interior.inside(posX, posZ)) continue;
       }
       const d = dist2(posX, posZ, it.x, it.z);
       if (d < (it.interior ? 2.0 : 2.6) && d < bestD) { bestD = d; best = it; }
     }
     if (best) {
-      this._doInteract(best);
-      return;
+      const label = best.label || best.name || best.id || "interact";
+      return { kind: 'item', data: best, label };
     }
-    // bed / garage / workshop interact points (treated as interactables by default)
-    // van or pickup interact
+    // van / pickup / tank
     const dv = dist2(posX, posZ, this.van.x, this.van.z);
     const dp = dist2(posX, posZ, this.pickup.x, this.pickup.z);
     if (dv < 4.5 && dv <= dp && !this.van.driving) {
-      this._driveTarget = this.van;
-      this._openVehiclePanel();
-      return;
+      return { kind: 'drive', data: this.van, label: 'Board Van' };
     }
     if (dp < 4.5 && !this.van.driving) {
-      this._driveTarget = this.pickup;
-      this._openVehiclePanel();
-      return;
+      return { kind: 'drive', data: this.pickup, label: 'Board Truck' };
     }
     if (this.tank) {
       const dt2 = dist2(posX, posZ, this.tank.x, this.tank.z);
       if (dt2 < 5.5 && !(this.tank.driving || this.van.driving || this.pickup.driving)) {
-        this._driveTarget = this.tank;
-        this._openVehiclePanel();
-        return;
+        return { kind: 'drive', data: this.tank, label: 'Board Tank' };
       }
     }
     // workshop: open shelter panel
-    const dw = dist2(p.x, p.z, 11, 2);
-    if (dw < 5) { this.ui?.togglePanel('shelter'); return; }
+    const dw = dist2(posX, posZ, 11, 2);
+    if (dw < 5) return { kind: 'workshop', data: null, label: 'Open Workshop' };
     // bed: rest
-    const db = dist2(p.x, p.z, 2, 5);
-    if (db < 3) {
-      this._restAtBed();
+    const db = dist2(posX, posZ, 2, 5);
+    if (db < 3) return { kind: 'bed', data: null, label: 'Rest at Bed' };
+    return null;
+  }
+
+  _interact() {
+    const it = this._nearestInteract();
+    if (!it) return;
+    if (it.kind === 'item') { this._doInteract(it.data); return; }
+    if (it.kind === 'drive') {
+      this._driveTarget = it.data;
+      this._openVehiclePanel();
       return;
     }
+    if (it.kind === 'workshop') { this.ui?.togglePanel('shelter'); return; }
+    if (it.kind === 'bed') { this._restAtBed(); return; }
   }
 
   _doInteract(it) {
@@ -1004,6 +1084,10 @@ export class Game {
 
   setWeapon(name) { this.combat.setWeaponByItem(name); this.player.setWeapon(this.combat.activeWeapon); }
 
+  _reload() {
+    const r = this.combat?.reload?.();
+  }
+
   get activeVehicle() { return this._driveTarget || this.van; }
 
   toggleFlashlight() {
@@ -1057,8 +1141,9 @@ export class Game {
     dt.toggleDrive(this);
     if (dt.driving) {
       this.ui?.showDriveHUD?.(true);
-      exitPointerLock();
+      this._releaseLock();
     } else {
+      this._maybeRelock();
       this.ui?.showDriveHUD?.(false);
       if (wasDriving) {
         // exit: place the player next to the vehicle
@@ -1138,7 +1223,8 @@ export class Game {
     if (this.state === 'menu' || this.state === 'ended') return;
     this.paused = !this.paused;
     this.ui?.togglePauseMenu?.(this.paused);
-    if (this.paused) exitPointerLock();
+    if (this.paused) this._releaseLock();
+    else this._maybeRelock();
   }
 
   _showMainMenu() {
@@ -1151,7 +1237,7 @@ export class Game {
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
     this.ui?.showMainMenu?.(this, this.hasSave('slot0'));
-    exitPointerLock();
+    this._releaseLock();
   }
 
   startNewGame() {
@@ -1202,6 +1288,7 @@ export class Game {
     this.ui?.showMainMenu?.(null);
     this.ui?.showToast?.('Survive. Rebuild. Escape.', 'info');
     this.audio.play('quest');
+    this._maybeRelock();
   }
 
   continueGame() {
@@ -1209,6 +1296,7 @@ export class Game {
       this.state = 'playing';
       this.ui?.showHUD?.(true);
       this.ui?.showMainMenu?.(null);
+      this._maybeRelock();
     } else {
       this.showToast('No save found', 'warn');
       this.startNewGame();
@@ -1243,7 +1331,7 @@ export class Game {
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
     this.ui?.showEndScreen?.('You died.', false);
-    exitPointerLock();
+    this._releaseLock();
     this.audio.play('roar');
   }
 
@@ -1254,19 +1342,60 @@ export class Game {
     this.ui?.showHUD?.(false);
     this.ui?.showDriveHUD?.(false);
     this.ui?.showEndScreen?.('You escaped Raven Island.', true);
-    exitPointerLock();
+    this._releaseLock();
   }
 }
 
 // ============================================================
 //  Bootstrap
 // ============================================================
+function _showBootError(err) {
+  try {
+    let el = document.getElementById('boot-error');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'boot-error';
+      el.setAttribute('role', 'alert');
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `<strong>⚠ Game failed to start</strong><br><span>${String(err?.message || err || 'Unknown error')}</span><br><small>Try reloading. If it persists, check the browser console (F12) for the exact stack.</small>`;
+    el.style.display = 'block';
+    console.error('boot failed', err);
+  } catch (e) { console.error('boot error display failed', e); }
+}
+
+// small non-blocking runtime error strip (game loop keeps running)
+function _showRuntimeError(err) {
+  try {
+    let el = document.getElementById('runtime-error');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'runtime-error';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+    }
+    el.textContent = '⚠ ' + String(err?.message || err || 'Runtime error — see console').slice(0, 140);
+    el.style.display = 'block';
+    console.error('runtime error', err);
+  } catch (e) { console.error('runtime error display failed', e); }
+}
+
 function boot() {
   const root = document.getElementById('game-root');
   const uiRoot = document.getElementById('ui-root');
-  if (!root || !uiRoot) return;
-  const game = new Game(root, uiRoot);
-  window.game = game;
+  if (!root || !uiRoot) { _showBootError(new Error('#game-root / #ui-root elements not found in index.html')); return; }
+  try {
+    const game = new Game(root, uiRoot);
+    window.game = game;
+  } catch (err) {
+    _showBootError(err);
+  }
+}
+
+// visible error surface — never leave the user on a silent black screen
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (e) => { try { _showRuntimeError(e.error || e.message); } catch (err) {} });
+  window.addEventListener('unhandledrejection', (e) => { try { _showRuntimeError(e.reason || e.message); } catch (err) {} });
 }
 
 if (typeof window !== 'undefined' && !window.__NO_AUTO_BOOT__) {

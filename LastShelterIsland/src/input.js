@@ -1,5 +1,8 @@
 // ============================================================
 //  LAST SHELTER — keyboard/mouse input
+//  Keys: WASD move · Shift sprint · Space jump · E interact
+//        LMB attack/shoot · RMB aim · R reload · F flashlight
+//        I inventory · C crafting · Q missions · M map · Esc pause
 // ============================================================
 export class Input {
   constructor() {
@@ -11,6 +14,7 @@ export class Input {
     this.jump = false;
     this.attack = false;       // edge trigger
     this.interact = false;     // edge trigger
+    this.reload = false;       // edge trigger
     this.toggleFlashlight = false; // edge
     this.toggleDrive = false;
     this.toggleInventory = false;
@@ -22,6 +26,7 @@ export class Input {
     this.togglePause = false;
     this.toggleDebug = false;
     this.mouse = { x: 0, y: 0, down: false, dx: 0, dy: 0 };
+    this.aim = false;          // right mouse button held (aim / ADS)
     this.pointerLocked = false;
     this._setup();
   }
@@ -37,8 +42,25 @@ export class Input {
         this.mouse.y = e.movementY;
       }
     });
-    window.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.mouse.down = true; });
-    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.down = false; });
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && document.pointerLockElement) this.mouse.down = true;
+      if (e.button === 2 && document.pointerLockElement) this.aim = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.down = false;
+      if (e.button === 2) this.aim = false;
+    });
+    // right-click = aim; never open the browser context menu over the game
+    window.addEventListener('contextmenu', (e) => {
+      if (document.pointerLockElement || (this.pointerLocked)) e.preventDefault();
+    });
+    // release all buttons when the pointer lock is lost (e.g. Esc)
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement) {
+        this.mouse.down = false;
+        this.aim = false;
+      }
+    });
   }
 
   _onKey(e, down) {
@@ -46,17 +68,16 @@ export class Input {
     if (down) this.keys.add(c); else this.keys.delete(c);
     // edge-trigger flags
     if (down) {
-      if (c === 'KeyF') this.attack = true;
       if (c === 'KeyE') this.interact = true;
-      if (c === 'KeyL') this.toggleFlashlight = true;
+      if (c === 'KeyF') this.toggleFlashlight = true;
+      if (c === 'KeyR') this.reload = true;
       if (c === 'KeyM') this.toggleMap = true;
       if (c === 'KeyI') this.toggleInventory = true;
       if (c === 'KeyC') this.toggleCrafting = true;
       if (c === 'KeyQ') this.toggleQuests = true;
-      if (c === 'KeyR') this.toggleShelter = true;
       if (c === 'KeyV') this.toggleVehicle = true;
       if (c === 'KeyG') this.toggleDrive = true;
-      if (c === 'Escape') this.togglePause = true;
+      if (c === 'Escape' && !document.pointerLockElement) this.togglePause = true;
       if (c === 'KeyP') this.togglePause = true;
       if (c === 'F3') this.toggleDebug = true;
     }
@@ -81,11 +102,11 @@ export class Input {
 
   // consume edge triggers — call once per frame end
   endFrame() {
-    this.attack = false; this.interact = false; this.toggleFlashlight = false;
+    this.attack = false; this.interact = false; this.reload = false;
+    this.toggleFlashlight = false;
     this.toggleDrive = false; this.toggleInventory = false; this.toggleCrafting = false;
     this.toggleMap = false; this.toggleQuests = false; this.toggleShelter = false;
-    this.toggleVehicle = false; this.togglePause = false; this.toggleDrive = false;
-    this.toggleDebug = false;
+    this.toggleVehicle = false; this.togglePause = false; this.toggleDebug = false;
     this.mouse.dx = 0; this.mouse.dy = 0;
   }
 }

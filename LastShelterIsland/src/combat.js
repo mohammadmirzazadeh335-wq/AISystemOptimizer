@@ -29,7 +29,21 @@ export class Combat {
     this.lastMeleeT = -999;
     this.flash = 0; // muzzle flash timer
     this.bobT = 0;
+    this.mag = 0;      // current magazine rounds (gun weapons only)
+    this.aiming = false;
   }
+
+  magSize() {
+    const w = WEAPONS[this.activeWeapon];
+    return w?.mag ?? 0;
+  }
+
+  isGun() {
+    const w = WEAPONS[this.activeWeapon];
+    return !!(w && w.mag);
+  }
+
+  magReserve() { return this.game?.inventory?.count?.('ammo') ?? 0; }
 
   has(item) { return this.game.inventory.has(item, 1); }
 
@@ -39,6 +53,7 @@ export class Combat {
     else if (itemId === 'melee')  this.activeWeapon = 'melee';
     else if (itemId === 'axe') this.activeWeapon = 'axe';
     else if (itemId === 'rifle') this.activeWeapon = 'rifle';
+    this.mag = this.magSize();
   }
 
   // main attack (F)
@@ -50,10 +65,12 @@ export class Combat {
     const now = performance.now() / 1000;
     if (now - this.lastMeleeT < weapon.rate) return false; // rate limit
     if (this.activeWeapon === 'pistol' || this.activeWeapon === 'rifle') {
-      // needs inventory ammo
-      if (!g.inventory.has('ammo', 1)) { g.showToast('No ammo', 'low'); return false; }
-      const magOk = weapon.mag;
-      g.inventory.remove('ammo', 1);
+      // needs ammo in magazine
+      if (this.mag <= 0) {
+        g.showToast('Magazine empty — press R to reload', 'low');
+        return false;
+      }
+      this.mag--;
       this.lastMeleeT = now;
       this.flash = 0.12;
       this.lastFireT = now;
@@ -113,6 +130,22 @@ export class Combat {
       return true;
     }
     return false;
+  }
+
+  // reload: refill magazine from inventory reserve
+  reload() {
+    const g = this.game;
+    const size = this.magSize();
+    if (!size) { g.showToast('Nothing to reload', 'info'); return { ok: false }; }
+    if (this.mag >= size) { g.showToast('Magazine already full', 'info'); return { ok: false }; }
+    const reserve = g.inventory.count('ammo');
+    const need = size - this.mag;
+    const take = Math.min(need, reserve);
+    if (take <= 0) { g.showToast('No ammo left', 'low'); return { ok: false }; }
+    g.inventory.remove('ammo', take);
+    this.mag += take;
+    g.audio?.play('refill');
+    return { ok: true };
   }
 
   // update per frame — nothing fancy

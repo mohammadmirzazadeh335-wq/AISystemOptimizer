@@ -32,6 +32,12 @@ export class UI {
     this.el_hitmarker.textContent = '✕';
     root.appendChild(this.el_hitmarker);
 
+    // interaction indicator (shown only when something is in range)
+    this.el_interact = document.createElement('div');
+    this.el_interact.id = 'interact-indicator';
+    this.el_interact.innerHTML = '<b>E</b><span class="i-label"></span>';
+    root.appendChild(this.el_interact);
+
     // damage flash
     this.el_flash = document.createElement('div');
     this.el_flash.id = 'damage-flash';
@@ -54,8 +60,9 @@ export class UI {
         </div>
         <div class="companion-card" id="companion-card"></div>
       </div>
-      <div id="hud-center-bottom">
+      <div id="hud-bottom-right">
         <div class="weapon-chip" id="weapon-chip"><span class="icon">🔪</span><span class="name">Knife</span><span class="ammo" id="weapon-ammo">—</span></div>
+        <div class="gear-chip" id="gear-chip">F · <span id="gear-flashlight">Flashlight OFF</span></div>
       </div>
       <div id="hud-right">
         <canvas id="minimap" width="176" height="176"></canvas>
@@ -69,7 +76,7 @@ export class UI {
         <div class="stat"><span class="stat-ico">💧</span><div class="bar thirst"><div id="bar-thirst" class="fill"></div></div><span class="stat-val" id="val-thirst">80</span></div>
         <div class="stat"><span class="stat-ico">⚡</span><div class="bar stamina"><div id="bar-stamina" class="fill"></div></div><span class="stat-val" id="val-stamina">100</span></div>
       </div>
-      <div id="hud-hint">WASD move · Shift sprint · E interact · F attack · G drive · I inventory · C craft · R shelter · M map · Q quests</div>
+      <div id="hud-hint">WASD move · Shift sprint · Space jump · E interact · LMB shoot · RMB aim · R reload · F flashlight · I inventory · Q missions · M map · Esc pause</div>
     `;
     this.minimap = this.el_hud.querySelector('#minimap');
     root.appendChild(this.el_hud);
@@ -92,7 +99,7 @@ export class UI {
           <button id="btn-settings" class="big-btn ghost">Settings</button>
           <button id="btn-exit" class="big-btn ghost">Exit</button>
         </div>
-        <div class="menu-foot">Controls: WASD · Shift · Jump · E · F · G · I · C · R · M · Q</div>
+        <div class="menu-foot">Controls: WASD · Shift · Jump · E · LMB · RMB · R · F · G · I · C · M · Q</div>
       </div>
     `;
     root.appendChild(this.el_menu);
@@ -165,7 +172,7 @@ export class UI {
         <div id="shelter-progress" class="shelter-progress"><div class="shelter-progress-track"><div id="shelter-progress-fill" class="shelter-progress-fill"></div></div><span id="shelter-progress-text" class="shelter-progress-text"></span></div>
         <div id="shelter-list"></div>
         <div class="garden-row"><button id="btn-garden" class="btn">Plant Garden (2 seeds)</button></div>
-        <button id="shelter-close" class="btn">Close (R)</button>
+        <button id="shelter-close" class="btn">Close (Esc)</button>
       </div>
     `;
     root.appendChild(this.el_shelter);
@@ -259,9 +266,9 @@ export class UI {
         <div class="fuel-chip">Engine: <span id="drive-engine">0</span>%</div>
         <div class="fuel-chip"><span id="drive-lights-lbl">Lights OFF</span></div>
       </div>
-      <div class="drive-hint">W/S drive · A/D steer · SPACE brake · L lights · G exit</div>
+      <div class="drive-hint">W/S drive · A/D steer · SPACE brake · F lights · G exit</div>
       <button id="btn-exit-drive" class="btn">Exit Drive (G)</button>
-      <button id="btn-toggle-lights" class="btn ghost">Lights (L)</button>
+      <button id="btn-toggle-lights" class="btn ghost">Lights (F)</button>
     `;
     root.appendChild(this.el_drive);
 
@@ -276,8 +283,8 @@ export class UI {
     el.querySelector('#btn-new').addEventListener('click', () => { g.startNewGame(); });
     el.querySelector('#btn-continue').addEventListener('click', () => { g.continueGame(); });
     el.querySelector('#btn-settings').addEventListener('click', () => this.togglePanel('settings'));
-    el.querySelector('#btn-exit').addEventListener('click', () => { this.el_exit.classList.add('visible'); });
-    this.el_exit.querySelector('#btn-end-play').addEventListener('click', () => { this.el_exit.classList.remove('visible'); });
+    el.querySelector('#btn-exit').addEventListener('click', () => { this.el_exit.classList.add('visible'); this.el_exit.querySelector('.modal')?.classList.add('visible'); });
+    this.el_exit.querySelector('#btn-end-play').addEventListener('click', () => { this.el_exit.classList.remove('visible'); this.el_exit.querySelector('.modal')?.classList.remove('visible'); });
 
     this.el_settings.querySelector('#set-close').addEventListener('click', () => this.closePanel('settings'));
     this.el_settings.querySelector('#set-volume').addEventListener('input', (e) => { const v = e.target.value / 100; g.audio.setEnabled(v > 0); if (g.audio.master) g.audio.master.gain.value = v * 0.45; });
@@ -300,7 +307,7 @@ export class UI {
     this.el_map.querySelector('#map-close').addEventListener('click', () => this.closePanel('map'));
     this.el_drive.querySelector('#btn-exit-drive').addEventListener('click', () => g.toggleDrive());
     this.el_drive.querySelector('#btn-toggle-lights').addEventListener('click', () => { g.activeVehicle.toggleLights?.(); });
-    this.el_end.querySelector('#btn-end-menu').addEventListener('click', () => { this.el_end.classList.remove('visible'); this.game?._showMainMenu?.(); });
+    this.el_end.querySelector('#btn-end-menu').addEventListener('click', () => { this.el_end.classList.remove('visible'); this.el_end.querySelector('.modal')?.classList.remove('visible'); this.game?._showMainMenu?.(); });
 
     // shelter actions
     this.el_shelter.querySelector('#btn-garden').addEventListener('click', () => {
@@ -321,6 +328,8 @@ export class UI {
   // ===================== panels =====================
   togglePanel(name) {
     if (this.currentPanel === name) { this.closePanel(name); return; }
+    const game = this.game;
+    if (game) game._noRelock = true; // don't relock mid-switch
     // close any
     if (this.currentPanel) this.closePanel(this.currentPanel);
     const map = {
@@ -332,11 +341,13 @@ export class UI {
       map: this.el_map,
       settings: this.el_settings,
     };
-    if (!map[name]) return;
+    if (!map[name]) { if (game) game._noRelock = false; return; }
     this.currentPanel = name;
     map[name].classList.add('visible');
+    map[name].querySelector('.modal')?.classList.add('visible');
     this._refreshPanels();
     this.game.input._panelOpen = true;
+    if (game) { game._noRelock = false; game._releaseLock?.(); }
   }
 
   closePanel(name) {
@@ -344,9 +355,13 @@ export class UI {
       inventory: this.el_inventory, crafting: this.el_crafting, shelter: this.el_shelter,
       vehicle: this.el_vehicle, quests: this.el_quests, map: this.el_map, settings: this.el_settings,
     };
-    if (name && map[name]) map[name].classList.remove('visible');
+    if (name && map[name]) {
+      map[name].classList.remove('visible');
+      map[name].querySelector('.modal')?.classList.remove('visible');
+    }
     this.currentPanel = null;
     this.game.input._panelOpen = false;
+    if (!this.game._noRelock) this.game._maybeRelock?.();
   }
 
   closeAllPanels() {
@@ -695,16 +710,25 @@ export class UI {
     return { ZONES: this._zones() };
   }
 
-  _renderHUDStatic() {
-    // update weapon chip
+  _updateWeaponChip(game) {
     const chip = this.el_hud.querySelector('#weapon-chip');
-    const weaponName = this.game.combat.activeWeapon;
-    const icon = weaponName === 'pistol' ? '🔫' : weaponName === 'melee' ? '🏏' : '🔪';
-    const label = weaponName === 'pistol' ? 'Sidearm' : weaponName === 'melee' ? 'Club' : 'Knife';
-    const ammo = weaponName === 'pistol' ? this.game.inventory.count('ammo') : '—';
+    if (!chip) return;
+    const c = game.combat;
+    const weaponName = c.activeWeapon;
+    const isGun = c.isGun();
+    const icon = weaponName === 'pistol' ? '🔫' : weaponName === 'rifle' ? '🎯' : weaponName === 'melee' ? '🏏' : weaponName === 'axe' ? '🪓' : '🔪';
+    const label = weaponName === 'pistol' ? 'Sidearm' : weaponName === 'rifle' ? 'Rifle' : weaponName === 'melee' ? 'Club' : weaponName === 'axe' ? 'Axe' : 'Knife';
     chip.querySelector('.icon').textContent = icon;
     chip.querySelector('.name').textContent = label;
-    chip.querySelector('.ammo').textContent = ammo;
+    const reserve = game.inventory.count('ammo');
+    chip.querySelector('.ammo').textContent = isGun ? `${c.mag} / ${c.magSize()}  (R: ${reserve})` : '—';
+    // gear chip: flashlight state
+    const gear = this.el_hud.querySelector('#gear-flashlight');
+    if (gear) gear.textContent = game.player.flashlightOn ? 'Flashlight ON' : 'Flashlight OFF';
+  }
+
+  _renderHUDStatic() {
+    this._updateWeaponChip(this.game);
     // companion card
     const card = this.el_hud.querySelector('#companion-card');
     card.innerHTML = this.game.companions.companions.map(c => {
@@ -715,6 +739,7 @@ export class UI {
 
   // HUD refresh each frame (called by game)
   updateHUD(game) {
+    this._updateWeaponChip(game);
     const p = game.player;
     // bars
     this.el_hud.querySelector('#bar-health').style.width = `${p.health}%`;
@@ -813,6 +838,15 @@ export class UI {
   }
 
   // ===================== state updates from game =====================
+  // center-screen interaction indicator — only when something is in range
+  setInteractPrompt(descriptor) {
+    if (!this.el_interact) return;
+    if (!descriptor) { this.el_interact.classList.remove('visible'); return; }
+    const lbl = this.el_interact.querySelector('.i-label');
+    if (lbl) lbl.textContent = descriptor.label || 'interact';
+    this.el_interact.classList.add('visible');
+  }
+
   showHUD(visible = true) {
     this.el_hud.style.display = visible ? 'block' : 'none';
     this.el_crosshair.style.display = visible ? 'flex' : 'none';
@@ -821,6 +855,7 @@ export class UI {
 
   togglePauseMenu(paused) {
     this.el_pause.classList.toggle('visible', paused);
+    this.el_pause.querySelector('.modal')?.classList.toggle('visible', paused);
     if (paused) this.closeAllPanels();
   }
 
@@ -871,6 +906,7 @@ export class UI {
     this.el_end.querySelector('#end-title').textContent = title;
     this.el_end.querySelector('#end-detail').textContent = won ? 'You made it out of Raven Island. The island stays — but you are free.' : 'The darkness took you. The island remembers.';
     this.el_end.classList.add('visible');
+    this.el_end.querySelector('.modal')?.classList.add('visible');
   }
 
   // ===================== main menu / intro =====================

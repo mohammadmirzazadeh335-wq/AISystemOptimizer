@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="description" content="LAST SHELTER: ISLAND — a 3D survival story on Raven Island" />
     <title>LAST SHELTER: ISLAND</title>
     <link rel="icon" type="image/png" href="./icon.png" />
     <link rel="stylesheet" href="/src/ui.css" />
@@ -10,6 +11,14 @@
   <body>
     <div id="game-root"></div>
     <div id="ui-root"></div>
+    <noscript>
+      <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0a0e0f;color:#f3eede;font-family:system-ui;text-align:center;padding:24px;">
+        <div>
+          <h1 style="color:#ffb400;letter-spacing:4px;">LAST SHELTER: ISLAND</h1>
+          <p>This game requires JavaScript and WebGL. Enable both and reload the page.</p>
+        </div>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -79,14 +79,17 @@ npm run desktop:build       # 📦 → electron-build/  (Setup.exe + Portable .e
 | WASD / Arrows | حرکت |
 | Shift | دویدن (خستگی) |
 | Space | پرش |
-| Mouse | نگاه کردن (کلیک روی صفحه برای pointer lock) |
-| F / LMB | حمله |
-| E | تعاملات (Loot، تخت، در استفاده از بندر) |
+| ماوس | نگاه کردن (کلیک روی صفحه برای pointer lock) |
+| کلیک چپ | حمله / شلیک |
+| کلیک راست | Aim / آمیخ‌‌‌‌‌گیری |
+| R | بارگیری اسلحه (reload) |
+| F | چراغ‌قوه |
+| E | تعاملات (Loot، تخت، بندر) |
 | G | ورود/خروج از ون / تانک |
-| I / C / R / V / Q / M | Inventory / Crafting / Shelter / Vehicle / Quests / Map |
+| I / C / Q / M | Inventory / Crafting / Quests / Map |
 | **F3** | **Debug Panel (FPS، مثلث‌ها، DrawCalls، زامبی، شرایط بازی)** |
 | F11 | تمام‌‌صفحه |
-| Esc / P | منوی استارت |
+| Esc / P | Pause |
 
 ---
 

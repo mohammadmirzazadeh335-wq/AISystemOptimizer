@@ -170,16 +170,17 @@ LastShelterIsland/
 | Shift | دوی سریع (مصرف Stamina) |
 | Space | پرش |
 | ماوس | نگاه (کلیک روی صفحه برای گرفتن کنترل) |
-| F / Left Mouse | حمله (چاقو / اسلحه) |
+| کلیک چپ | حمله / شلیک (چاقو / اسلحه) |
+| کلیک راست | آمیخ‌گیر (Aim) |
+| R | بارگیری اسلحه (Reload) |
+| F | چراغ‌قوه |
 | E | تعاملات (لوت، تخت، گاراژ، کارگاه) |
 | G | روشن/خاموش کردن حالت رانندگی ون |
 | I | اینویتر |
 | C | ساخت‌وساز |
-| R | ویلا (آپگریدها) |
-| V | ون |
 | Q | مأموریت‌ها |
 | M | نقش‌‌‌‌‌نامه بزرگ |
-| L | چراغ‌قوه |
+| V | ون |
 | Esc / P | Pause |
 
 ---
@@ -401,3 +402,49 @@ Raven Mansion · Kestrel Crossing · Whisperwood · Ashford Yards · Raven Barra
 ### ۶. تست‌ها
 - smoke: **156 چک** (همه‌ی چیز V3.2 حفظ + persistence paths).
 - Web build: سبز (JS 712.46 kB / gzip 189.22 kB، CSS 17.38 kB / gzip 4.32 kB).
+
+---
+
+## V3.3 — Fix Gameplay, Rendering & Redesign Controls
+
+> وضعیت واقعی اجراشده‌ی همین تسک — نه تبلیغات.
+
+### ۱. عیب‌های اصلی که واقعی بود و حالا وصله شده‌اند
+- **نمایش پنل‌ها اصلاً نمی‌شد** (Critical): عناصر `.modal` به طور پیش‌فرض `opacity: 0; pointer-events: none` بودند، و کلاس `.visible` فقط روی wrapper اضافه می‌شد چون داخل `.modal` هرگز کلاس `visible` نمی‌گرفت. نتیجه: «Inventory — Crafting — Map — Quest — Settings — Pause — End — Exit» همه نامرئی و غیرقابل کلیک بودند. وصله: کلاسی `visible` هم روی modal داخلی اضافه/حذف می‌شود (togglePanel/closePanel/togglePauseMenu/showEndScreen/exit-screen).
+- **دکمه Save/quit در منوی Pause نمایش نداشت**: متن دکمه‌های «Close (R)» به روز شد (R حالا reload است)، «Close (V)» خلاصه شد، و متن‌های چراغ (L → F) در رانندگی درست شد.
+- **کلیک راست browser context menu می‌داد** — الآن contextmenu در canvas بلاک شده و RMB = Aim.
+- **Esc/P در منوی pause هیچ کاری نمی‌کرد** (فقط با کلیک resume قابل خروج بود) — مکانیزم togglePause به keydown سراسری منتقل شد.
+- **ارجاع pointer lock پس از بستن منوها**: pointer lock باید با کلیک/کلید (user activation) مجدداً درخواست شود — الآن relock در داخل gesture handlerهاها (keydown) انجام می‌شود، نه در rAF.
+
+### ۲. کنترل‌ها (مطابق خواستهٔ تسک)
+| کلید | عمل |
+|---|---|
+| WASD / Arrows | حرکت |
+| Shift | دویدن |
+| Space | پرش |
+| Mouse | نگاه کردن (pointer lock با کلیک روی صفحه) |
+| کلیک چپ | حمله / شلیک |
+| کلیک راست | Aim (نیمه‌زاویه، کاهش FOV 68→46 درجه، حرکت ۴۵٪ آهسته‌تر) |
+| R | بارگیری اسلحه (Pistol/Rifle: magazine + reserve) |
+| F | چراغ‌قوه |
+| E | تعاملات |
+| I / C / Q / M | Inventory / Crafting / Quests / Map |
+| Esc / P | Pause / بازگشت به کنترل دوربین |
+
+### ۳. HUD/UI
+- پایین-چپ: سلامت/گرسنگی/تشنگی/استmeter (ثابت)
+- پایین-راست: **سلاح + مهمات + تجهیزات** (تفنگ: `mag / size (reserve)`، چاقوی سرد: —)، نشین زیرین: وضعیت چراغ‌قوه
+- بالا-راست: مینی‌ماپ (ثابت)
+- بالا-چپ: مأموریت فعلی + همراهان ( کوچک و فشرده)
+- مرکر مرکزی: نشانگر **interaction prompt فقط وقتی شئ تعاملی در برد است** (E · label)
+- ردیف دکمه بزرگ پایینِ صفحه حذف شد؛ نوار راهنما کوچک‌تر (۱۰ پیکسل، پایینِ صفحه،‌‌‌‌‌مرکز)
+- چشمک HUD و نشانگر نت (`hud-hint`) قابل خاموش/روشن از Settings
+
+### ۴. تست‌ها (صادقانه)
+- **smoke: 156/0 PASS** (همهٔ لایه‌ها حفظ + persistence)
+- **headless sim**: ۱۲۰ ثانیه بازی (7200 فریم) — بدون هیچ خطای JS؛ WASD/پرش/دویدن/هجوم/تعاملات (F/C/I/M/Q/V/P/G/F-2/F3-related بدون F3)/reload/افکت‌ها/toggle منوها/drift — همه چرخیدند
+- **۱۲۰ ثانیه سیموله**: حین حرکت-تصادفی health به ۰ رسید و بازی ended شد (رفتار طبیعی survival، خطا نیست)
+- **Web build: سبز** (JS 718.43 kB / gzip 190.88 kB، CSS 19.41 kB)
+- **HTTP**: سرور preview پورت 5173 — root 200 (transform شده main.js)، icon 200
+- ⚠️ **Playwright/Chromium هنوز نصب نشد** — تست مرورگر واقعی/WebGL **انجام نشده**؛ چرخه‌ی بوم‌های 1x (Chrome/Edge/Safari) و 1600×900، تنظیمات کیفیت، وpointer-lock واقعی هم تأیید نشده‌اند.
+- ⚠️ کنترل‌ها در sandbox از طریق jsdom + واقعی keydown/mousedown verified شده‌اند — مرورگر واقعی (pointer lock + browser Esc) در این محیط تست نشده است.
