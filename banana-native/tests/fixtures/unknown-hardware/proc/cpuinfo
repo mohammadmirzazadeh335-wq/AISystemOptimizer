@@ -1,0 +1,4 @@
+processor	: 0
+vendor_id	: HypotheticalVendor
+model name	: Unrecognised Processor 9000
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep sse sse2 ht nx lm

@@ -1,0 +1,209 @@
+{
+  "schema": "banana.hardware-report",
+  "schema_version": 1,
+  "generated_at": "2026-12-28T00:00:00Z",
+  "source": "read-only scan of sysfs and procfs",
+  "support_tier": "not-assigned",
+  "cpu": {
+    "vendor_class": "amd",
+    "vendor_id": {
+      "status": "detected",
+      "value": "AuthenticAMD",
+      "source": "/proc/cpuinfo"
+    },
+    "model": {
+      "status": "detected",
+      "value": "AMD Ryzen 5 5500U with Radeon Graphics",
+      "source": "/proc/cpuinfo"
+    },
+    "virtualization_extension": {
+      "status": "detected",
+      "value": "yes",
+      "source": "/proc/cpuinfo"
+    },
+    "hypervisor_flag": {
+      "status": "detected",
+      "value": "no",
+      "source": "/proc/cpuinfo"
+    }
+  },
+  "firmware": {
+    "uefi": {
+      "status": "detected",
+      "value": "yes",
+      "source": "/sys/firmware/efi"
+    },
+    "secure_boot": {
+      "status": "detected",
+      "value": "enabled",
+      "source": "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    }
+  },
+  "machine_labels_for_reports_only": {
+    "sys_vendor": {
+      "status": "detected",
+      "value": "Fixture Systems",
+      "source": "/sys/class/dmi/id/sys_vendor"
+    },
+    "product_name": {
+      "status": "detected",
+      "value": "Fixture Laptop 14",
+      "source": "/sys/class/dmi/id/product_name"
+    }
+  },
+  "gpus": [
+    {
+      "id": "card0",
+      "vendor_class": "amd",
+      "vendor_id": {
+        "status": "detected",
+        "value": "0x1002",
+        "source": "/sys/class/drm/card0/device/vendor"
+      },
+      "device_id": {
+        "status": "detected",
+        "value": "0x1638",
+        "source": "/sys/class/drm/card0/device/device"
+      },
+      "driver": {
+        "status": "detected",
+        "value": "amdgpu",
+        "source": "/sys/class/drm/card0/device/uevent"
+      },
+      "driver_class": "mesa-supported",
+      "connectors": [
+        {
+          "name": "HDMI-A-1",
+          "status": {
+            "status": "detected",
+            "value": "disconnected",
+            "source": "/sys/class/drm/card0-HDMI-A-1/status"
+          }
+        },
+        {
+          "name": "eDP-1",
+          "status": {
+            "status": "detected",
+            "value": "connected",
+            "source": "/sys/class/drm/card0-eDP-1/status"
+          }
+        }
+      ]
+    }
+  ],
+  "wifi_interfaces": [
+    {
+      "interface": "wlan0"
+    }
+  ],
+  "bluetooth_adapters": [
+    {
+      "adapter": "hci0"
+    }
+  ],
+  "audio_cards": [
+    {
+      "name": "card0",
+      "card_id": {
+        "status": "detected",
+        "value": "Generic",
+        "source": "/sys/class/sound/card0/id"
+      },
+      "driver": {
+        "status": "detected",
+        "value": "snd_hda_intel",
+        "source": "/sys/class/sound/card0/device/uevent"
+      }
+    }
+  ],
+  "storage_devices": [
+    {
+      "name": "nvme0n1",
+      "model": {
+        "status": "detected",
+        "value": "FIXTURE NVME 512G",
+        "source": "/sys/class/nvme/nvme0/model"
+      },
+      "rotational": {
+        "status": "detected",
+        "value": "no",
+        "source": "/sys/block/nvme0n1/queue/rotational"
+      }
+    }
+  ],
+  "subsystem_visibility": {
+    "drm": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/class/drm"
+    },
+    "net": {
+      "status": "detected",
+      "value": "2",
+      "source": "/sys/class/net"
+    },
+    "bluetooth": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/class/bluetooth"
+    },
+    "sound": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/class/sound"
+    },
+    "block": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/block"
+    },
+    "render_nodes": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/class/drm"
+    }
+  },
+  "features": [
+    {
+      "id": "gpu-acceleration",
+      "state": "available",
+      "reason": "A Mesa-supported kernel driver is bound. Acceleration is expected but not benchmarked here."
+    },
+    {
+      "id": "nvidia-driver",
+      "state": "unavailable",
+      "reason": "No NVIDIA GPU detected."
+    },
+    {
+      "id": "wifi",
+      "state": "available",
+      "reason": "A wireless interface is present. Driver behaviour is not tested per model."
+    },
+    {
+      "id": "bluetooth",
+      "state": "available",
+      "reason": "A Bluetooth adapter is present. Pairing and profiles are not tested here."
+    },
+    {
+      "id": "audio",
+      "state": "available",
+      "reason": "A sound card is present. Output routing is not tested here."
+    },
+    {
+      "id": "storage",
+      "state": "available",
+      "reason": "A block storage device is present."
+    },
+    {
+      "id": "uefi-boot",
+      "state": "available",
+      "reason": "UEFI firmware is in use."
+    },
+    {
+      "id": "cpu-virtualization",
+      "state": "available",
+      "reason": "The CPU exposes a hardware virtualization flag. KVM still needs /dev/kvm."
+    }
+  ],
+  "needs_attention": []
+}

@@ -43,9 +43,13 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 **Revised (low-bandwidth) plan:** the Bazzite ISO is downloaded only at the final gate, after cheaper steps pass. See `docs/STAGE3_1_LOW_BANDWIDTH_PLAN.md`. Steps: 3.1a Qt-free core tests (0 MB), 3.1b PySide6 offscreen QML (~85 MB, approval), 3.1c Fedora KDE 45 Live VM (3.3 GiB, approval, not Bazzite), 3.1d Bazzite boot and verifier (~8 GB estimated, unconfirmed, approval; the acceptance gate), 3.1e recorded GPU result.
 
+**Progress (2026-12-28):** Stage 3.1a done: Qt-free C++17 core in `banana-native/` (hardware facts, read-only scanner, rule engine, JSON report schema 1, settings with atomic writes). `make test`: 89 passed, 0 failed, 0 skipped; also clean under AddressSanitizer and UBSan. `npm test`: 159 passed, 0 failed, 3 skipped (PowerShell, not installed here). Details: `docs/STAGE3_1_REPORT.md`. Still not done: no VM has booted, and no Plasma Wayland or GPU result exists.
+
 **Hardware rule for this stage:** the VM is a virtual machine, not a hardware target. Its results are labelled virtual and never added to the hardware compatibility matrix. The owner's laptop is a test machine only (ARCHITECTURE §2.4).
 
 **Acceptance:**
+- [x] 3.1a: Qt-free core with fixture-based tests passes (`banana-native/`, 89 tests). No VM was used.
+- [ ] 3.1b (approval): PySide6 offscreen QML smoke test.
 - [ ] Any VM result is labelled virtual in the report, and the report makes no hardware compatibility claim.
 - [ ] VM boots Bazzite (chosen variant) to a Plasma 6 Wayland session. Verified with `echo $XDG_SESSION_TYPE` = `wayland` and `kwin_wayland` running.
 - [ ] Development container builds a Qt 6 QML hello-world with CMake and Ninja (`cmake --build build` exits 0).
@@ -134,6 +138,7 @@ Driven by ARCHITECTURE §2.4 and §2.5. Tracked in `HARDWARE_COMPATIBILITY.md`.
 
 - [x] First test set approved as a long-term coverage target (ARCHITECTURE Q8). Implemented incrementally: AMD and Intel CPUs, AMD, Intel and NVIDIA GPUs (and one hybrid), at least two manufacturers, and a spread of Wi-Fi, audio, display and storage controllers. **No coverage is claimed until each physical device is tested.**
 - [x] Release hardware policy decided (Q9): no minimum CPU generation, RAM or storage until real performance and compatibility results exist; NVIDIA proprietary driver support is optional. [ ] Measurements collected to set any minimum.
+- [x] Native detection and rules are Qt-free and tested with committed fixtures (`banana-native/tests/fixtures/`, six machines). Fixtures are fictional and are not hardware records, so they do not count toward T1.
 - [ ] Each T1 entry has a dated record with the image version, the compatibility report, and the known limits. No entry is added without a record.
 - [ ] No public release note claims support for hardware without a T1 record.
 - [ ] The matrix is reviewed before each image release.

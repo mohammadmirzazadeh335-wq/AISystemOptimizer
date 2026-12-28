@@ -1,0 +1,226 @@
+{
+  "schema": "banana.hardware-report",
+  "schema_version": 1,
+  "generated_at": "2026-12-28T00:00:00Z",
+  "source": "read-only scan of sysfs and procfs",
+  "support_tier": "not-assigned",
+  "cpu": {
+    "vendor_class": "unknown",
+    "vendor_id": {
+      "status": "detected",
+      "value": "HypotheticalVendor",
+      "source": "/proc/cpuinfo"
+    },
+    "model": {
+      "status": "detected",
+      "value": "Unrecognised Processor 9000",
+      "source": "/proc/cpuinfo"
+    },
+    "virtualization_extension": {
+      "status": "detected",
+      "value": "no",
+      "source": "/proc/cpuinfo"
+    },
+    "hypervisor_flag": {
+      "status": "detected",
+      "value": "no",
+      "source": "/proc/cpuinfo"
+    }
+  },
+  "firmware": {
+    "uefi": {
+      "status": "detected",
+      "value": "yes",
+      "source": "/sys/firmware/efi"
+    },
+    "secure_boot": {
+      "status": "detected",
+      "value": "disabled",
+      "source": "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    }
+  },
+  "machine_labels_for_reports_only": {
+    "sys_vendor": {
+      "status": "detected",
+      "value": "Fixture Systems",
+      "source": "/sys/class/dmi/id/sys_vendor"
+    },
+    "product_name": {
+      "status": "detected",
+      "value": "Fixture Laptop 14",
+      "source": "/sys/class/dmi/id/product_name"
+    }
+  },
+  "gpus": [
+    {
+      "id": "card0",
+      "vendor_class": "unknown",
+      "vendor_id": {
+        "status": "detected",
+        "value": "0xdead",
+        "source": "/sys/class/drm/card0/device/vendor"
+      },
+      "device_id": {
+        "status": "detected",
+        "value": "0xbeef",
+        "source": "/sys/class/drm/card0/device/device"
+      },
+      "driver": {
+        "status": "not-detected",
+        "source": "/sys/class/drm/card0/device/uevent"
+      },
+      "driver_class": "unbound",
+      "connectors": []
+    },
+    {
+      "id": "card1",
+      "vendor_class": "unknown",
+      "vendor_id": {
+        "status": "error",
+        "source": "/sys/class/drm/card1/device/vendor",
+        "error": "not a hexadecimal PCI ID"
+      },
+      "device_id": {
+        "status": "detected",
+        "value": "0x0001",
+        "source": "/sys/class/drm/card1/device/device"
+      },
+      "driver": {
+        "status": "detected",
+        "value": "vendor-x",
+        "source": "/sys/class/drm/card1/device/uevent"
+      },
+      "driver_class": "other",
+      "connectors": []
+    }
+  ],
+  "wifi_interfaces": [],
+  "bluetooth_adapters": [],
+  "audio_cards": [
+    {
+      "name": "card0",
+      "card_id": {
+        "status": "detected",
+        "value": "Unknown",
+        "source": "/sys/class/sound/card0/id"
+      },
+      "driver": {
+        "status": "detected",
+        "value": "vendor_x_audio",
+        "source": "/sys/class/sound/card0/device/uevent"
+      }
+    }
+  ],
+  "storage_devices": [
+    {
+      "name": "sdb",
+      "model": {
+        "status": "detected",
+        "value": "FIXTURE SSD",
+        "source": "/sys/block/sdb/device/model"
+      },
+      "rotational": {
+        "status": "detected",
+        "value": "no",
+        "source": "/sys/block/sdb/queue/rotational"
+      }
+    }
+  ],
+  "subsystem_visibility": {
+    "drm": {
+      "status": "detected",
+      "value": "2",
+      "source": "/sys/class/drm"
+    },
+    "net": {
+      "status": "detected",
+      "value": "0",
+      "source": "/sys/class/net"
+    },
+    "bluetooth": {
+      "status": "not-detected",
+      "source": "/sys/class/bluetooth"
+    },
+    "sound": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/class/sound"
+    },
+    "block": {
+      "status": "detected",
+      "value": "1",
+      "source": "/sys/block"
+    },
+    "render_nodes": {
+      "status": "detected",
+      "value": "0",
+      "source": "/sys/class/drm"
+    }
+  },
+  "features": [
+    {
+      "id": "gpu-acceleration",
+      "state": "unavailable",
+      "reason": "A GPU has no kernel driver bound.",
+      "fallback": "Software rendering fallback."
+    },
+    {
+      "id": "nvidia-driver",
+      "state": "unavailable",
+      "reason": "No NVIDIA GPU detected."
+    },
+    {
+      "id": "wifi",
+      "state": "unavailable",
+      "reason": "No wireless interface was found.",
+      "fallback": "Use a wired connection or a USB adapter."
+    },
+    {
+      "id": "bluetooth",
+      "state": "unknown",
+      "reason": "not enough reliable facts to decide this feature"
+    },
+    {
+      "id": "audio",
+      "state": "available",
+      "reason": "A sound card is present. Output routing is not tested here."
+    },
+    {
+      "id": "storage",
+      "state": "available",
+      "reason": "A block storage device is present."
+    },
+    {
+      "id": "uefi-boot",
+      "state": "available",
+      "reason": "UEFI firmware is in use."
+    },
+    {
+      "id": "cpu-virtualization",
+      "state": "unavailable",
+      "reason": "The CPU does not expose svm or vmx. Virtualization may be disabled in firmware."
+    }
+  ],
+  "needs_attention": [
+    {
+      "kind": "read-error",
+      "subject": "gpu.card1.vendor_id",
+      "message": "not a hexadecimal PCI ID (/sys/class/drm/card1/device/vendor)"
+    },
+    {
+      "kind": "unknown-gpu-vendor",
+      "subject": "card0",
+      "message": "PCI vendor 0xdead is not in the known list; the device is listed without a vendor name"
+    },
+    {
+      "kind": "gpu-without-driver",
+      "subject": "card0",
+      "message": "no kernel driver is bound to this GPU"
+    },
+    {
+      "kind": "unknown-cpu-vendor",
+      "subject": "cpu",
+      "message": "CPU vendor_id HypotheticalVendor is not in the known list"
+    }
+  ]
+}

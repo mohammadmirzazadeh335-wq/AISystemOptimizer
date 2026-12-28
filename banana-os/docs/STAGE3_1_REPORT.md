@@ -1,6 +1,6 @@
 # Stage 3.1 report: Bazzite KDE development VM
 
-**Status: partially complete. Blocked at the VM boot step.**
+**Status: partially complete. Blocked at the VM boot step. Stage 3.1a (Qt-free native core) is done; see below.**
 The setup kit is written, tested, and committed. The VM has **not** booted, and no
 Plasma Wayland or GPU result exists. This report does not claim either.
 
@@ -84,6 +84,57 @@ Verification status: the static safety tests pass in this environment (14 checks
 
 The web prototype (`banana-os/server`, `public/`) and its Stage 3.0.1 security fixes
 were not modified. Stage 3.2 and the Native Banana Shell were not started.
+
+## Stage 3.1a: Qt-free native core (done, no VM)
+
+Scope approved on 2026-12-28: a Qt-free C++17 core with fixture-based tests. No downloads, no
+Hyper-V, no VM, no Stage 3.1b, no Stage 3.2. Code is in `banana-native/`. Details: `banana-native/README.md`.
+
+| Item | Result |
+|---|---|
+| Hardware fact model (`Fact`: detected, not-detected, error, always with a source) | Implemented and tested |
+| Read-only sysfs and procfs scanner, root can be a fixture directory | Implemented. Six committed fixture machines (AMD, Intel, hybrid AMD + NVIDIA, legacy BIOS with nouveau, unknown hardware, malformed values) and empty-root cases in temporary directories |
+| Compatibility rule engine (data-driven, three-valued logic) | Implemented. 8 features. An undecidable condition gives `unknown`, never a claimed state |
+| JSON report, schema version 1 | Implemented. Schema in `banana-native/docs/REPORT_SCHEMA.md`. Two golden reports reviewed by hand and compared byte for byte |
+| Settings model with atomic writes | Implemented. Unknown keys are kept. A newer schema or an unreadable file blocks saving, so it is never overwritten. Atomic write: temporary file, fsync, rename, directory fsync |
+| Command `banana-hwreport` (read-only) | Implemented. Runs on the live system and on fixtures |
+
+**Test results (this sandbox, g++ 12.2, make 4.3, Debian 12):**
+
+- `make test` in `banana-native/`: **89 passed, 0 failed, 0 skipped**.
+- The same suite built with AddressSanitizer and UBSan: 89 passed, no sanitizer reports.
+- Planted bugs were caught by the suite, then reverted: removing `vmx` detection fails 2 tests;
+  letting an undecidable rule fall through to a later rule fails 7; skipping temporary-file cleanup
+  fails 2.
+- `npm test` in `banana-os/`: 159 passed, 0 failed, **3 skipped**. The skips are the PowerShell
+  tests, because PowerShell is not installed here. They must run on the Windows host
+  (`pwsh -File vm/host/create-vm.ps1 -SelfTest`).
+
+**Run on this sandbox (live, read-only):** the sandbox is a VM guest. The report shows the
+hypervisor flag set, no virtualization flag, no DRM class, and no `/sys/firmware/efi`. The
+features are: GPU and NVIDIA `unknown` (no DRM class), Wi-Fi `unavailable` (no wireless interface),
+Bluetooth, audio and render nodes `unknown` (class absent), storage `available`, UEFI `unavailable`
+(sysfs present, EFI directory absent), virtualisation `unavailable` (flag not exposed). No attention
+items. This shows the scanner reports what it cannot see. It is **not** hardware compatibility data.
+
+**Problems found and fixed during the stage:**
+
+- An empty root reported "legacy BIOS". The rule now treats the EFI directory as evidence only
+  when sysfs itself is visible.
+- Unbound GPUs were ranked below unrecognised drivers. The unbound rule now comes first.
+- The sysfs reader could read an unbounded file before checking its size. It now reads through the
+  limit and fails on oversize files.
+
+**Limits (stated plainly):**
+
+- Linux only (sysfs and procfs). Windows is not a target for this core.
+- The rules describe detected facts. They do not prove that a driver works, so no GPU result here
+  is a compatibility result.
+- Fixtures are fictional or trimmed from public documentation. They test the parsers and rules.
+  They are not measurements of any real machine.
+- No Qt, QML, window, or session code. That is Stage 3.1b, which needs approval.
+- Stage 3.1 is still PARTIAL. 3.1a does not boot a VM and does not show Plasma Wayland or GPU
+  acceleration.
 
 ## Next step once the blocker is resolved
 

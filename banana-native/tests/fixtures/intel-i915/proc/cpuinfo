@@ -1,0 +1,4 @@
+processor	: 0
+vendor_id	: GenuineIntel
+model name	: Intel(R) Core(TM) i5-1135G7 @ 2.40GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep sse sse2 ht nx lm vmx est tm2 ssse3 sse4_1 sse4_2 avx avx2
