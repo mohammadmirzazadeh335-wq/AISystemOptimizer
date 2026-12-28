@@ -49,7 +49,7 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 **Acceptance:**
 - [x] 3.1a: Qt-free core with fixture-based tests passes (`banana-native/`, 89 tests). No VM was used.
-- [ ] 3.1b (approval): PySide6 offscreen QML smoke test.
+- [~] 3.1b: PySide6 QML smoke test. Done: QML engine, bindings, signals, `qmllint` and `qmlcachegen` (12 tests pass). Blocked: offscreen QtQuick needs system libGL, libEGL, libxkbcommon, and libdbus, which are missing here (5 tests skipped with the reason). Download: 84.9 MB per install; about 170 MB total after a venv rebuild caused by my error. See `docs/STAGE3_1_REPORT.md`.
 - [ ] Any VM result is labelled virtual in the report, and the report makes no hardware compatibility claim.
 - [ ] VM boots Bazzite (chosen variant) to a Plasma 6 Wayland session. Verified with `echo $XDG_SESSION_TYPE` = `wayland` and `kwin_wayland` running.
 - [ ] Development container builds a Qt 6 QML hello-world with CMake and Ninja (`cmake --build build` exits 0).

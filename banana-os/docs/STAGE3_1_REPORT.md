@@ -136,6 +136,47 @@ items. This shows the scanner reports what it cannot see. It is **not** hardware
 - Stage 3.1 is still PARTIAL. 3.1a does not boot a VM and does not show Plasma Wayland or GPU
   acceleration.
 
+## Stage 3.1b: PySide6 QML smoke test (partly done; offscreen QtQuick blocked)
+
+Approved 2026-12-28. Code in `banana-native/qml-smoke/`. Scope: Qt 6 and QML from Python in an
+isolated virtual environment. No KDE, KWin, Plasma, Wayland, Bazzite, or VM work. The Qt-free
+C++ core was not changed.
+
+**Download (measured):** PySide6-Essentials 6.12.1 wheel 84.6 MB and shiboken6 6.12.1 wheel 0.3 MB
+(84.9 MB per install). A pip self-upgrade ran inside the venv first (small, not measured).
+**Process error, disclosed:** a later `make clean` in `banana-native/` deleted the venv (its
+directory was under `build/`). The venv was rebuilt, which downloaded the same 84.9 MB again.
+Total transfer for this stage is about 170 MB, plus the pip upgrade. That is above the 100 MB
+target for the stage as a whole. Each install alone was under it. The venv now lives in
+`qml-smoke/.venv`, outside `build/`.
+
+**Results (this sandbox, Qt 6.12.1, offscreen platform):**
+
+| Check | Result |
+|---|---|
+| Qt and PySide6 versions | Qt 6.12.1, PySide6 6.12.1 (pinned, tested) |
+| QtCore, QtQml, QtNetwork | Load and run |
+| QML engine: initial bindings, binding that follows a change, JavaScript function in a binding, signal handler that fires once per real change, `ListModel` that grows from a handler | **Pass** (`test_qml_runtime`) |
+| QML error reporting with a line number | **Pass** |
+| `qmllint` on both QML files: no warnings allowed; rejects broken syntax | **Pass**. Found and fixed one real warning (missing `pragma ComponentBehavior: Bound`). |
+| `qmlcachegen` (Qt's QML compiler): compiles both files, rejects broken syntax | **Pass** |
+| QtGui and QtQuick (needed for layout, clicks, and screenshots) | **Cannot load**: `libGL.so.1`, `libEGL.so.1`, `libxkbcommon.so.0`, `libdbus-1.so.3` are missing from the system |
+| Offscreen layout test (three cells in a `RowLayout`), click signal, resize reflow, screenshot | **Skipped, not passed** (5 tests). The skip message names the missing library. |
+
+Tests: `qml-smoke/run.sh`: 12 runtime tests passed, 5 offscreen tests skipped. A mutation
+(`base * 2` changed to `base * 3`) failed 2 runtime tests, then the file was restored.
+
+**What this does and does not show:** the QML engine, bindings, signals, and the compiler work
+in this environment. Rendered layout, mouse input, and screenshots are **not** verified. Nothing
+here shows KWin, Plasma, Wayland, GPU acceleration, or Bazzite compatibility.
+
+**Regression suites after this stage:** C++ core `make test` 89/89 (core source unchanged, checked
+with `git diff`). Prototype `npm test` 159 passed, 0 failed, 3 skipped (PowerShell).
+
+**To complete the offscreen tests:** install the four system libraries on a machine or image that
+has them, then run `qml-smoke/setup.sh` (it reports anything still missing) and `qml-smoke/run.sh`.
+No package was installed on the Windows laptop, Hyper-V was not touched, and no VM was created.
+
 ## Next step once the blocker is resolved
 
 Run `vm/host/create-vm.sh --run --iso=...` on a KVM host, boot, install Bazzite KDE

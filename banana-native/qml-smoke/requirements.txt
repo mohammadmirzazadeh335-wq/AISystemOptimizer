@@ -1,0 +1,4 @@
+# Stage 3.1b: Qt 6 for Python, pinned exactly. Only the Essentials wheel is needed (QtCore, QtQml,
+# QtQuick, QtQuickControls2, QtGui, QtTest, qmllint). Expected download: about 85 MB.
+PySide6-Essentials==6.12.1
+shiboken6==6.12.1
