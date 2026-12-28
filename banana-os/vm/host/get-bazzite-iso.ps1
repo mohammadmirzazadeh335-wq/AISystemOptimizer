@@ -46,9 +46,14 @@ if ($Help) {
 }
 
 $AllowedHost = 'download.bazzite.gg'
-# KDE Plasma image for AMD and Intel graphics (the ThinkBook target). Source: the Bazzite
-# image picker as listed on https://www.what-version.com/guides/which-bazzite-iso/ .
-# The sandbox could not reach download.bazzite.gg, so confirm the link on bazzite.gg.
+# KDE Plasma desktop image for AMD and Intel graphics (non-NVIDIA). Verified against official
+# sources (see docs/BAZZITE_ISO_SOURCES.md):
+#   - ublue-os/bazzite build.py: image "bazzite" (kinoite base, KDE, nvidia-free)
+#   - ublue-os/bazzite .github/workflows/build_iso.yml: ISO name "<image>-<tag>-live-amd64.iso",
+#     tag "stable" on the main branch; checksum made with `sha256sum <iso> > <iso>-CHECKSUM`
+#   - https://download.bazzite.gg/bazzite-stable-live-amd64.iso-CHECKSUM returns
+#     "<sha256 hex>  bazzite-stable-live-amd64.iso" (checked from the sandbox)
+# The ISO file itself was NOT downloaded during verification.
 $Image = @{
     FileName    = 'bazzite-stable-live-amd64.iso'
     Url         = 'https://download.bazzite.gg/bazzite-stable-live-amd64.iso'
@@ -101,7 +106,7 @@ Write-Host '== Bazzite ISO for the Banana OS test VM (KDE Plasma, AMD/Intel)'
 Write-Host "   ISO:       $($Image.Url)"
 Write-Host "   checksum:  $($Image.ChecksumUrl)"
 Write-Host "   save to:   $IsoPath"
-Write-Host "   needs:     about $($Image.MinFreeGB) GB free on that drive (the ISO is about 8 GB)"
+Write-Host "   needs:     at least $($Image.MinFreeGB) GB free on that drive (ISO size not confirmed from an official source)"
 Write-Host ''
 
 if (-not $Download) {

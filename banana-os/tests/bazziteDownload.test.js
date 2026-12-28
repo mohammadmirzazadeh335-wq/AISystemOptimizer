@@ -90,6 +90,9 @@ test('bazzite download: free space is checked before download (9 GB minimum)', (
   assert.ok(space > 0 && space < download);
 });
 
-test('bazzite download: the source does not claim that download.bazzite.gg was verified', () => {
-  assert.match(src, /could not reach download\.bazzite\.gg/);
+test('bazzite download: the source cites the official build definition and checksum format', () => {
+  assert.match(src, /build\.py/);
+  assert.match(src, /build_iso\.yml/);
+  assert.match(src, /sha256sum/);
+  assert.match(src, /NOT downloaded during verification/);
 });

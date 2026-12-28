@@ -25,8 +25,9 @@ decisions needed.
 Use this path on a Windows 11 Pro host where Hyper-V is approved. The script does not
 enable Hyper-V and does not change BIOS settings or reboot. It stops when a requirement is missing.
 
-Get the ISO first (about 8 GB; it needs about 9 GB free). This checks the official
-SHA-256 before the download, then verifies the file before keeping it:
+Get the ISO first (it needs at least 9 GB free; the exact size is not confirmed from an
+official source). This checks the official SHA-256 before the download, then verifies the
+file before keeping it:
 
 ```powershell
 cd banana-os\vm\host
@@ -36,8 +37,9 @@ cd banana-os\vm\host
 
 If the checksum cannot be read, the script refuses to download. You can then copy the
 SHA-256 for the same image from bazzite.gg and pass it with `-ExpectedSha256 <hash>`.
-The link `download.bazzite.gg` could not be reached from the development sandbox, so
-confirm the link on bazzite.gg before the first download.
+The filename and the checksum format were checked against Bazzite's official build
+definition and the official checksum file (see `docs/BAZZITE_ISO_SOURCES.md`). The ISO itself
+has not been downloaded or tested yet.
 
 ```powershell
 cd banana-os\vm\host
