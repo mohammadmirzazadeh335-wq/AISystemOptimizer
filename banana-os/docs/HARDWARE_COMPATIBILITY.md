@@ -15,7 +15,9 @@ is at tier T1 with a dated record.
 5. The owner's development laptop is one row among others. It has no special status.
 6. Each row lists what was **not** tested, so gaps stay visible.
 
-## Required coverage for the first T1 set (proposed, needs owner approval: Q8)
+## Required coverage for the first T1 set (approved as a long-term target, Q8; implemented incrementally)
+
+No dimension is met yet. Full coverage is not claimed until each physical device has been tested.
 
 | Dimension | Minimum for T1 set |
 |---|---|

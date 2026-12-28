@@ -20,6 +20,27 @@ decisions needed.
 - A Bazzite ISO. Get it from the official Bazzite download page and verify its
   checksum. These scripts do not download it.
 
+## Windows host (Hyper-V, PowerShell)
+
+Use this path on a Windows 11 Pro host where Hyper-V is approved. The script does not
+enable Hyper-V and does not change BIOS settings or reboot. It stops when a requirement is missing.
+
+```powershell
+cd banana-os\vm\host
+.\create-vm.ps1 -SelfTest                      # fixtures only, changes nothing
+.\create-vm.ps1                                # dry run: prints the plan and the Hyper-V commands
+.\create-vm.ps1 -Run -Iso C:\ISOs\bazzite-kde.iso   # creates the VM (not started)
+.\create-vm.ps1 -Run -Start -Iso C:\ISOs\bazzite-kde.iso  # also starts it
+```
+
+Settings live in `config/vm-windows.psd1`. The default guest RAM is 3072 MB. Free host RAM
+must cover the VM plus a 1024 MB reserve. The VM disk and state files go into `vm/state/`.
+Nothing is written to host partitions or physical disks.
+
+Limitations: no GPU acceleration on Windows 11 Pro (Microsoft does not support GPU-P or
+device assignment on that edition); the script has not been run on Windows in this
+environment. Run `-SelfTest` on the host first.
+
 ## Setup
 
 ```bash

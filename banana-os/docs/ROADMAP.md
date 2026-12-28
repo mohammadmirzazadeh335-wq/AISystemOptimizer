@@ -39,7 +39,7 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 **Scope:** a disposable Bazzite KDE VM, a development container with Qt 6, QML and KDE Frameworks 6, a hello-world QML window in a Plasma Wayland session, and a test harness.
 
-**Status:** the Linux/KVM kit is committed. The Windows host path (Hyper-V, proposed 3072 MB) is awaiting approval and is not enabled. No VM has booted.
+**Status:** the Linux/KVM kit is committed. The Windows PowerShell host script (`vm/host/create-vm.ps1`, dry run by default) is written. It has **not been executed on Windows yet**; the self-test and dry run are for the owner's Windows machine. Hyper-V is approved as the primary Windows option but is **not enabled**. Proposed guest RAM is 3072 MB, subject to a free-memory check. No VM has booted. Stage 3.1 stays PARTIAL until a Bazzite KDE VM boots and the guest verifier confirms a Plasma Wayland session.
 
 **Hardware rule for this stage:** the VM is a virtual machine, not a hardware target. Its results are labelled virtual and never added to the hardware compatibility matrix. The owner's laptop is a test machine only (ARCHITECTURE §2.4).
 
@@ -130,8 +130,8 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 Driven by ARCHITECTURE §2.4 and §2.5. Tracked in `HARDWARE_COMPATIBILITY.md`.
 
-- [ ] Owner approves the first test set (ARCHITECTURE Q8) covering AMD and Intel CPUs, AMD, Intel and NVIDIA GPUs (and one hybrid), at least two manufacturers, and a spread of Wi-Fi, audio, display and storage controllers. **Needs owner approval.**
-- [ ] Owner approves the release hardware policy (Q9): minimum CPU generation, RAM, storage, and NVIDIA driver policy. **Needs owner approval.**
+- [x] First test set approved as a long-term coverage target (ARCHITECTURE Q8). Implemented incrementally: AMD and Intel CPUs, AMD, Intel and NVIDIA GPUs (and one hybrid), at least two manufacturers, and a spread of Wi-Fi, audio, display and storage controllers. **No coverage is claimed until each physical device is tested.**
+- [x] Release hardware policy decided (Q9): no minimum CPU generation, RAM or storage until real performance and compatibility results exist; NVIDIA proprietary driver support is optional. [ ] Measurements collected to set any minimum.
 - [ ] Each T1 entry has a dated record with the image version, the compatibility report, and the known limits. No entry is added without a record.
 - [ ] No public release note claims support for hardware without a T1 record.
 - [ ] The matrix is reviewed before each image release.

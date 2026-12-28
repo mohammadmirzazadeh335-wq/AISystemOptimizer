@@ -64,7 +64,7 @@ The owner's laptop is the first development and test machine. It is **not** the 
 - **GPU.** Three driver paths, each with its own documented limits:
   - AMD: `amdgpu` kernel driver and Mesa (RADV, radeonsi). Usually works with the `bazzite` variant.
   - Intel: `i915` or `xe` kernel driver and Mesa (ANV, iris). Usually works with the `bazzite` variant.
-  - NVIDIA: proprietary or open kernel modules. Requires a `bazzite-nvidia` variant. Hybrid graphics (PRIME, Optimus) and Wayland support depend on the driver version. Limits are listed in the compatibility matrix.
+  - NVIDIA: proprietary or open kernel modules. Requires a `bazzite-nvidia` variant. Hybrid graphics (PRIME, Optimus) and Wayland support depend on the driver version. Limits are listed in the compatibility matrix. **NVIDIA proprietary driver support is optional. The base installation does not depend on it** (owner decision, Q9).
 - **Wi-Fi, Bluetooth, audio, storage, displays.** Banana ships no drivers of its own. It relies on the kernel and firmware in the base image and reports what is detected. If a device needs non-free firmware, the image variant and the limitation are documented.
 - **Fallbacks.** Each optional capability has an explicit fallback:
   - No hardware GPU acceleration: software rendering, with effects reduced and the reason shown.
@@ -361,8 +361,8 @@ Filesystem changes made in Stage 3.0.1 (on top of the sandbox that already exist
 - **Q5. Gaming launcher policy:** should Banana depend on Steam being installed in the image, or install it as Flatpak on first run?
 - **Q6. Repository layout:** a new top-level native project (for example `banana-native/`) next to `banana-os/` (the prototype), or inside it? Default: separate directory, so the prototype stays runnable.
 - **Q7. Licensing:** the repository's `banana-os` package is `UNLICENSED`. The license of the native code and of the image must be chosen before publication. The root project has its own license.
-- **Q8. Hardware targets:** which machines enter the T1 (tested) tier first? The matrix must include a spread of CPU vendors (AMD, Intel), GPU vendors (AMD, Intel, NVIDIA, hybrid), manufacturers, Wi-Fi and audio chipsets, displays and storage controllers. No hardware claim is made until one is tested. Owner decision needed on the first test set.
-- **Q9. Release hardware policy:** the minimum supported CPU generation, the minimum RAM and storage, and the policy for NVIDIA proprietary drivers at first release. Needs an owner decision before any public claim.
+- **Q8. Hardware targets:** which machines enter the T1 (tested) tier first? The matrix must include a spread of CPU vendors (AMD, Intel), GPU vendors (AMD, Intel, NVIDIA, hybrid), manufacturers, Wi-Fi and audio chipsets, displays and storage controllers. No hardware claim is made until one is tested. **Decision (owner, approved):** the set is a long-term coverage target, implemented incrementally. Full coverage is not claimed until each physical device has been tested. Status: approved; 0 physical devices tested.
+- **Q9. Release hardware policy:** the minimum supported CPU generation, the minimum RAM and storage, and the policy for NVIDIA proprietary drivers at first release. **Decision (owner):** no minimum CPU generation, RAM or storage requirement is set until real performance and compatibility results exist. NVIDIA proprietary driver support is optional, not mandatory for the base installation. Status: decided; measurements pending.
 
 ## 13. Technical risks
 

@@ -31,6 +31,27 @@ This sandbox cannot run the VM:
 Checked reachability: GitHub, npm, and PyPI work. The Bazzite, container registry,
 Debian, Fedora, and Alpine mirrors do not.
 
+## Decisions (updated)
+
+- Target image: Bazzite KDE for AMD and Intel.
+- First real boot machine: the owner's Lenovo ThinkBook (approved).
+- Windows primary option: Hyper-V (approved in principle). Not enabled. Enabling needs a separate approval and a reboot.
+- Guest RAM: 3072 MB proposed, subject to the host free-memory check in the Windows script.
+- virgl (`VM_GL=1`): only after a successful software-baseline boot.
+- No production ISO. Stage 3.2 not started.
+
+## Windows host script (implemented, not yet executed on Windows)
+
+`vm/host/create-vm.ps1` with `vm/config/vm-windows.psd1`:
+
+- Dry run by default. It reads host facts only (memory, Hyper-V presence, switch, VM name, firmware virtualisation state, ISO) and prints the plan and the Hyper-V commands a run would perform.
+- `-Run` creates a dynamic VHDX and a Gen 2 VM, but only when every check passes. It refuses to overwrite a VM with the same name and never enables Hyper-V, changes firmware, reboots, or touches physical disks.
+- `-Start` is a separate switch and requires `-Run`.
+- Guest RAM is validated to 2048–4096 MB. Free host RAM must cover the VM plus a 1024 MB reserve.
+- `-SelfTest` runs the planning logic on fixtures and changes nothing.
+
+Verification status: the static safety tests pass in this environment (14 checks). The PowerShell runtime tests are skipped here because PowerShell cannot be installed in this sandbox. They must be run on the Windows host before this script is relied on.
+
 ## Decisions needed from you
 
 1. **Where should the boot test run?** Options: (a) a machine with KVM where you can
