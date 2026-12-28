@@ -41,6 +41,8 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 **Status:** the Linux/KVM kit is committed. The Windows PowerShell host script (`vm/host/create-vm.ps1`, dry run by default) is written. It has **not been executed on Windows yet**; the self-test and dry run are for the owner's Windows machine. Hyper-V is approved as the primary Windows option but is **not enabled**. Proposed guest RAM is 3072 MB, subject to a free-memory check. No VM has booted. Stage 3.1 stays PARTIAL until a Bazzite KDE VM boots and the guest verifier confirms a Plasma Wayland session.
 
+**Revised (low-bandwidth) plan:** the Bazzite ISO is downloaded only at the final gate, after cheaper steps pass. See `docs/STAGE3_1_LOW_BANDWIDTH_PLAN.md`. Steps: 3.1a Qt-free core tests (0 MB), 3.1b PySide6 offscreen QML (~85 MB, approval), 3.1c Fedora KDE 45 Live VM (3.3 GiB, approval, not Bazzite), 3.1d Bazzite boot and verifier (~8 GB estimated, unconfirmed, approval; the acceptance gate), 3.1e recorded GPU result.
+
 **Hardware rule for this stage:** the VM is a virtual machine, not a hardware target. Its results are labelled virtual and never added to the hardware compatibility matrix. The owner's laptop is a test machine only (ARCHITECTURE §2.4).
 
 **Acceptance:**
