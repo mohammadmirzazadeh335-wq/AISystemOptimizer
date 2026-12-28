@@ -33,3 +33,8 @@ packages/
 # It is a 66 MB self-contained binary; committing it would bloat every clone.
 portable/*.exe
 portable/*.pdb
+
+# Banana OS Stage 3.1: disposable VM state (disks, ISOs, UEFI vars). Never commit.
+banana-os/vm/state/
+*.qcow2
+*.iso

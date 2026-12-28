@@ -1,0 +1,72 @@
+# Stage 3.1 report: Bazzite KDE development VM
+
+**Status: partially complete. Blocked at the VM boot step.**
+The setup kit is written, tested, and committed. The VM has **not** booted, and no
+Plasma Wayland or GPU result exists. This report does not claim either.
+
+## What was done
+
+| Item | Result |
+|---|---|
+| VM configuration (`vm/config/vm.env`): 4096 MB, 2 vCPUs, 40 GB thin disk, UEFI, user-mode NAT, `VM_GL=0` | Written. Values are checked by a test. |
+| Host script (`vm/host/create-vm.sh`): dry run by default, `--run`, `--allow-tcg`, `--iso=` | Written. Dry run works. `--run` refuses without KVM (exit 2). Device paths refused. Writes only to `vm/state/`. |
+| Guest verifier (`vm/guest/verify-session.mjs`): read-only, JSON report, separates facts from decisions | Written. Run here, it correctly reports **fail** (Debian, no graphical session). |
+| Tests (`tests/vmSetup.test.js`, 17 tests) | Pass. Cover verifier logic with fixtures, the dry-run plan, the no-host-write rule, the KVM refusal, and git-ignore of state files. |
+| Git ignore (root `.gitignore`): `banana-os/vm/state/`, `*.qcow2`, `*.iso` | Added and checked with `git check-ignore`. |
+| Docs: `vm/README.md` (requirements, setup, resources, limitations) | Written. |
+
+Test totals after this stage: `npm test` 133/133 (116 existing, 17 new).
+
+## Blocker
+
+This sandbox cannot run the VM:
+
+1. **No hardware virtualisation.** `/dev/kvm` is absent and the CPU has no `vmx` or
+   `svm` flag. The host is a Debian 12 container-like sandbox with 2 vCPUs and 3.9 GB RAM.
+2. **No QEMU.** It is not installed, and the Debian and Fedora mirrors are unreachable.
+3. **No Bazzite image.** `download.bazzite.gg`, `ghcr.io`, and `quay.io` are unreachable.
+4. Software emulation (TCG) on 2 vCPUs without KVM would be far too slow to be a valid
+   Plasma or GPU test, so it was not used as a result.
+
+Checked reachability: GitHub, npm, and PyPI work. The Bazzite, container registry,
+Debian, Fedora, and Alpine mirrors do not.
+
+## Decisions needed from you
+
+1. **Where should the boot test run?** Options: (a) a machine with KVM where you can
+   run `vm/host/create-vm.sh --run --iso=...`; (b) allow this sandbox more network
+   access (Bazzite and Fedora mirrors, QEMU install) and accept that without KVM it
+   still cannot boot in a usable time. Recommendation: (a).
+2. **Which Bazzite image?** The kit assumes the KDE variant (`bazzite`, AMD/Intel GPU).
+   If the test hardware has an NVIDIA GPU, the `bazzite-nvidia` variant is needed,
+   and that changes the GPU results.
+3. **Approve using `VM_GL=1` (virgl) as a second test,** after the software baseline
+   passes.
+
+## Not verified (must stay marked as such)
+
+- VM boot, Plasma 6 Wayland session, `kwin_wayland`, `plasmashell`.
+- GPU acceleration in the guest. The default `virtio-vga` is expected to be software
+  rendering. The verifier reports the renderer it actually gets; no result is assumed.
+- Audio, suspend, controllers, Steam, and game compatibility.
+
+## Risks
+
+- 4 GB guest RAM may be tight for Plasma plus a browser. Use swap or raise RAM only
+  after measurement.
+- Bazzite's immutable OS means guest changes do not persist in the image. The VM is
+  for testing, not for a durable setup.
+- The verifier's `plasma-6` check depends on `plasmashell --version`. If that output
+  changes, the check reports `not-verified` rather than a false pass.
+
+## Unchanged
+
+The web prototype (`banana-os/server`, `public/`) and its Stage 3.0.1 security fixes
+were not modified. Stage 3.2 and the Native Banana Shell were not started.
+
+## Next step once the blocker is resolved
+
+Run `vm/host/create-vm.sh --run --iso=...` on a KVM host, boot, install Bazzite KDE
+into the disposable disk, then run `node guest/verify-session.mjs` inside the guest.
+Record the JSON report and the `acceleration` line here. Do not mark Stage 3.1
+complete until the report shows `overall: pass`.
