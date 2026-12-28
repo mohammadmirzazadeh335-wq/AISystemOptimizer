@@ -35,11 +35,16 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 - [x] File Manager toolbar fix found in the same review (Rename, Cut, Copy, Delete stayed disabled after a click-selection).
 - [ ] Residual risks accepted or planned (ARCHITECTURE §10.4). None is blocking for Stage 3.1 planning; the owner should confirm.
 
-## Stage 3.1 – Bazzite development environment — Planned (not started)
+## Stage 3.1 – Bazzite development environment — Partial (boot not yet verified)
 
 **Scope:** a disposable Bazzite KDE VM, a development container with Qt 6, QML and KDE Frameworks 6, a hello-world QML window in a Plasma Wayland session, and a test harness.
 
+**Status:** the Linux/KVM kit is committed. The Windows host path (Hyper-V, proposed 3072 MB) is awaiting approval and is not enabled. No VM has booted.
+
+**Hardware rule for this stage:** the VM is a virtual machine, not a hardware target. Its results are labelled virtual and never added to the hardware compatibility matrix. The owner's laptop is a test machine only (ARCHITECTURE §2.4).
+
 **Acceptance:**
+- [ ] Any VM result is labelled virtual in the report, and the report makes no hardware compatibility claim.
 - [ ] VM boots Bazzite (chosen variant) to a Plasma 6 Wayland session. Verified with `echo $XDG_SESSION_TYPE` = `wayland` and `kwin_wayland` running.
 - [ ] Development container builds a Qt 6 QML hello-world with CMake and Ninja (`cmake --build build` exits 0).
 - [ ] `ctest` runs at least one C++ test and it passes; `qmltestrunner` runs at least one QML test and it passes.
@@ -68,6 +73,14 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 - [ ] Software-rendering run: no QML errors in the journal during a 10-minute session.
 
 ## Stage 3.3 – System integration — Planned
+
+**Hardware compatibility component (global requirement, ARCHITECTURE §4.2):** a read-only hardware detection service that writes a versioned compatibility report, with source labels and no filled-in values, and feature rules stored as data with fallbacks.
+
+**Acceptance (hardware component):**
+- [ ] Report produced on the VM and on at least one non-VM machine, with each fact labelled by source and status; no value is invented (unit tests with fixtures for missing sysfs, missing tools and unknown devices).
+- [ ] No vendor or model name is used in any rule. A grep for the owner's laptop model string finds 0 matches in the code.
+- [ ] Each feature rule has a fallback, and the fallback is tested (for example, no GPU acceleration → software rendering with reduced effects, label shown).
+- [ ] The report can be saved by the user and contains no serial numbers or MAC addresses by default.
 
 **Scope:** Banana settings service (KConfig + D-Bus), hardware monitoring service, Control Center toggles, system login theme, Banana settings pages, prototype settings import.
 
@@ -113,7 +126,18 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 - [ ] The image size and the list of added packages are recorded in the report.
 - [ ] No ISO is produced. The report says that a bootable production ISO is not part of this stage.
 
+## Hardware compatibility program (cross-stage, global requirement)
+
+Driven by ARCHITECTURE §2.4 and §2.5. Tracked in `HARDWARE_COMPATIBILITY.md`.
+
+- [ ] Owner approves the first test set (ARCHITECTURE Q8) covering AMD and Intel CPUs, AMD, Intel and NVIDIA GPUs (and one hybrid), at least two manufacturers, and a spread of Wi-Fi, audio, display and storage controllers. **Needs owner approval.**
+- [ ] Owner approves the release hardware policy (Q9): minimum CPU generation, RAM, storage, and NVIDIA driver policy. **Needs owner approval.**
+- [ ] Each T1 entry has a dated record with the image version, the compatibility report, and the known limits. No entry is added without a record.
+- [ ] No public release note claims support for hardware without a T1 record.
+- [ ] The matrix is reviewed before each image release.
+
 ## Later (not scheduled)
+
 
 - Wine/Proton integration for Windows `.exe` games. **Needs real OS and tested games.** Compatibility is claimed per game only after a test record.
 - Applying per-game settings (resolution, fullscreen, VSync, FPS limit) through a real launcher or engine. **Needs real OS.**

@@ -16,6 +16,7 @@ Labels used below:
 4. **No fake capability.** A feature is shown as working only when it runs against a real system service. Anything that cannot run yet is shown as "Not available" or "Simulation", with the reason. This rule carries over from the web prototype.
 5. **Keep the web prototype as the design reference.** It is not shipped. Its tests and pure game logic move into the native project.
 6. **Reduce effects on weak systems.** Animations are optional and can be switched off, as in the prototype's Reduce Motion setting. Native QML effects follow the same switch.
+7. **Hardware independence.** Banana OS is for global public release. No development machine, vendor or model is a hardware target or an architectural assumption. Hardware-specific behaviour is detected at run time, labelled, and has a fallback (§2.4).
 
 ## 2. Foundation
 
@@ -52,6 +53,37 @@ Source for the KWin facts: KWin is the default Wayland session in Plasma 6, with
 - All Banana components must run as Wayland clients. There is no X11 path.
 - Global shortcuts, window placement and screenshots use the compositor's or the portal's interfaces. Components do not try to read or move other windows directly.
 - Overlay components (for example an optional top bar or dock) that need to sit outside normal windows use **wlr-layer-shell**, through LayerShellQt. This is the same mechanism used by third-party Plasma overlay projects, for example https://github.com/PatrickLmbn/dynamic-island (an example only; not a dependency).
+
+### 2.4 Hardware independence and compatibility (Planned, global requirement)
+
+The owner's laptop is the first development and test machine. It is **not** the hardware target and must not shape the design. Requirements:
+
+- **Architecture.** x86-64 only for the first release. Support both AMD and Intel CPUs. No code path is keyed to a CPU vendor except where the upstream kernel or Mesa requires it, and then it goes through detection, not a hard-coded name.
+- **Firmware.** UEFI only. Secure Boot policy is documented for each supported image variant (Bazzite's signing chain applies). Legacy BIOS is not supported.
+- **Vendors.** No vendor-specific tooling is required. Vendor utilities (for example, an OEM fan or battery tool) can be detected and used as optional integrations, never as a dependency.
+- **GPU.** Three driver paths, each with its own documented limits:
+  - AMD: `amdgpu` kernel driver and Mesa (RADV, radeonsi). Usually works with the `bazzite` variant.
+  - Intel: `i915` or `xe` kernel driver and Mesa (ANV, iris). Usually works with the `bazzite` variant.
+  - NVIDIA: proprietary or open kernel modules. Requires a `bazzite-nvidia` variant. Hybrid graphics (PRIME, Optimus) and Wayland support depend on the driver version. Limits are listed in the compatibility matrix.
+- **Wi-Fi, Bluetooth, audio, storage, displays.** Banana ships no drivers of its own. It relies on the kernel and firmware in the base image and reports what is detected. If a device needs non-free firmware, the image variant and the limitation are documented.
+- **Fallbacks.** Each optional capability has an explicit fallback:
+  - No hardware GPU acceleration: software rendering, with effects reduced and the reason shown.
+  - No battery, no Bluetooth, no Wi-Fi, no webcam: the related UI is hidden or shows "Not available", with the reason.
+  - Unknown device: shown as detected but unclassified. It is never guessed.
+- **Virtual machines** are a separate class. A VM report is labelled as virtual (from `systemd-detect-virt` and DMI). It never counts as a hardware test.
+
+### 2.5 Support tiers (Planned)
+
+Every hardware claim in documentation and release notes uses one of these tiers. The tier is written next to the claim.
+
+| Tier | Meaning | Who can claim it |
+|---|---|---|
+| **T1 Tested** | A named model was booted, the compatibility report was produced, and the record is in `HARDWARE_COMPATIBILITY.md` with the date, image version and results. | Project, with the record |
+| **T2 Reported** | An owner or tester sent a report with logs. Not verified by the project. | Labelled as reported |
+| **T3 Expected** | Same CPU or GPU family as a T1 machine, not tested. | Labelled as expected, never as supported |
+| **T4 Unknown** | No evidence. | Not claimed |
+
+Release notes list T1 hardware as supported. T2 and T3 are shown separately. No marketing claim uses T3 or T4 wording.
 
 ## 3. Application framework: Qt 6 and QML (Planned)
 
@@ -148,6 +180,17 @@ Each component lists responsibilities, technology, interfaces, dependencies and 
 - Interfaces: D-Bus object `org.bananaos.Hardware`. Each metric has a `value` and an `available` flag. Unavailable metrics are `available=false`, never zero.
 - Dependencies: Qt DBus, UPower, PowerDevil, optional NVML.
 - Testing: unit tests with recorded fixtures of `/proc` and `/sys` text (the prototype's parser tests move here). VM test: each metric is either a plausible live value or `available=false`. No simulated metrics in the shipped service.
+
+### 4.2 Hardware detection and compatibility reporting (Planned, Stage 3.3)
+
+A first-class system component, separate from the shell:
+
+- **Read-only.** It reads sysfs, procfs, DRM, DMI, udev, PipeWire, NetworkManager, BlueZ, lsblk and Plasma display data through their existing interfaces. It writes nothing to the system.
+- **Source labels.** Every fact records its source (for example `sysfs:/sys/class/drm`, `eglinfo`) and a status: `detected`, `not-detected`, or `error`. A missing value is reported as not detected. It is never filled in.
+- **Report.** The output is a versioned JSON compatibility report with CPU, GPU and renderer, displays, Wi-Fi, Bluetooth, audio, storage, firmware mode, Secure Boot state, virtualisation, and the image version.
+- **Rules as data.** Feature decisions (for example, "enable blur") come from a rule table. Each rule names the facts it needs and its fallback. There are no per-vendor branches in code. Rules are tested with fixtures taken from matrix entries.
+- **Consumers.** The shell (for effects and dock behaviour), Settings ("Not available" labels), and bug reports. The report can be saved and attached to an issue.
+- **Virtual machines** are marked as virtual and are excluded from the matrix.
 
 ## 5. Application discovery and launching (Planned)
 
@@ -300,6 +343,9 @@ Filesystem changes made in Stage 3.0.1 (on top of the sandbox that already exist
 | Qt 6 / QML application framework | **Planned.** Build in Stage 3.1 with a hello-world app. |
 | Settings service (KConfig + D-Bus) | **Planned.** Stage 3.3. |
 | Hardware monitoring service | **Planned.** Stage 3.3. Source list is a design, values not yet read. |
+| Hardware detection and compatibility report (§4.2) | **Planned.** Stage 3.3. Global requirement, not tied to any machine. |
+| Hardware compatibility matrix (`HARDWARE_COMPATIBILITY.md`) | **Existing as a template.** Contains no results yet. Tiers in §2.5. |
+| Lenovo development laptop | **Existing as a test machine only.** Not a target and not an assumption. |
 | Notification Center history interface | **Experimental.** Depends on what Plasma exposes. |
 | Flatpak integration | **Planned.** Stage 3.4. |
 | Steam library discovery | **Experimental.** Needs a Steam install in the VM. |
@@ -310,12 +356,13 @@ Filesystem changes made in Stage 3.0.1 (on top of the sandbox that already exist
 
 - **Q1. Shell option A (Plasma-hosted) or B (standalone layer-shell)?** Decided by a proof in Stage 3.2.
 - **Q2. UI toolkit: Qt Quick Controls with custom style, or Kirigami?** Default is Qt Quick Controls.
-- **Q3. Base variant:** `bazzite` (AMD/Intel) for the first VM target, or the NVIDIA variant? Default: `bazzite` for the VM; hardware targets are chosen by the owner.
+- **Q3. Base variant:** `bazzite` (AMD/Intel) for the first VM target, or the NVIDIA variant? Default: `bazzite` for the VM. Release support for NVIDIA needs a separate `bazzite-nvidia` test record. Target choice is no longer tied to one owner's machine (§2.4).
 - **Q4. File manager:** Dolphin first, or a Banana-styled File Manager from the start?
 - **Q5. Gaming launcher policy:** should Banana depend on Steam being installed in the image, or install it as Flatpak on first run?
 - **Q6. Repository layout:** a new top-level native project (for example `banana-native/`) next to `banana-os/` (the prototype), or inside it? Default: separate directory, so the prototype stays runnable.
 - **Q7. Licensing:** the repository's `banana-os` package is `UNLICENSED`. The license of the native code and of the image must be chosen before publication. The root project has its own license.
-- **Q8. Hardware targets:** which real machines will be tested? No hardware claim is made until one is tested.
+- **Q8. Hardware targets:** which machines enter the T1 (tested) tier first? The matrix must include a spread of CPU vendors (AMD, Intel), GPU vendors (AMD, Intel, NVIDIA, hybrid), manufacturers, Wi-Fi and audio chipsets, displays and storage controllers. No hardware claim is made until one is tested. Owner decision needed on the first test set.
+- **Q9. Release hardware policy:** the minimum supported CPU generation, the minimum RAM and storage, and the policy for NVIDIA proprietary drivers at first release. Needs an owner decision before any public claim.
 
 ## 13. Technical risks
 
@@ -331,10 +378,15 @@ Filesystem changes made in Stage 3.0.1 (on top of the sandbox that already exist
 | Repository contains an unrelated Windows product | Confusion, larger clone | Documented in the audit; a decision on splitting is needed (Q6) |
 | Scope creep into a kernel, compositor or installer | Schedule failure | Out of scope by rule; each stage has acceptance criteria |
 | Licence not chosen | Cannot publish | Q7 |
+| The first test machine becomes the implicit target | Other hardware breaks, unsupported claims | §2.4 and §2.5; the matrix requires a spread of vendors; no per-model code |
+| Hardware features break on other machines (Wi-Fi, audio, display, storage) | Failed installs and support load | Detection with fallbacks (§4.2); T1 test set; T2 reports labelled |
+| NVIDIA driver and Wayland limits | Poor experience or black screen on some systems | Separate `bazzite-nvidia` test record; documented limits; software fallback |
+| Virtual machine results mistaken for hardware results | False support claims | VM reports labelled virtual and excluded from the matrix (§4.2) |
+| Hardware data or IDs leak in reports | Privacy issue | Report is local, user-saved, with the serial number and MAC addresses excluded by default |
 
 ## 14. What this document does not decide
 
-- The hardware targets and the GPU vendor.
+- The first hardware test set (Q8) and the release hardware policy (Q9).
 - Whether Steam, Lutris or Waydroid are kept in the image (to be checked in the VM, Stage 3.1).
 - The installer.
 - Any compatibility claim for any game.
