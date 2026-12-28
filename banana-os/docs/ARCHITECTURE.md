@@ -1,78 +1,289 @@
-# Banana OS architecture
+# Banana OS – native architecture (Stage 3.0)
 
-## Principles
+Status: **proposal, awaiting approval.** No native code exists yet. Stage 3.1 does not start until this document, `MIGRATION_PLAN.md`, `DEVELOPMENT_ENVIRONMENT.md` and `ROADMAP.md` are approved.
 
-1. **No fake data.** Every value is either read from the machine or shown as `N/A` / "not available".
-2. **Every visible control works** or is clearly marked as unavailable with its stage.
-3. **Shell and services are separate.** The browser shell talks to the backend only through `/api/*`,
-   so a native shell (Wayland compositor, Qt/GTK, or Electron-like host) can replace the UI later
-   without changing the services.
-4. **No hidden coupling.** Modules talk through a small event bus (`core/bus.js`); apps receive a
-   narrow context (`body`, `win`, `title`, `params`) instead of reaching into the shell.
-5. **Zero runtime dependencies** in Stage 1, so it runs anywhere with Node 18.15+.
+Labels used below:
 
-## Layers (target design)
+- **Existing**: in the repository today, as a web prototype. Tested in this environment.
+- **Planned**: decided here, to be built in the stage named.
+- **Experimental**: a choice that needs a proof in the VM before it can be relied on. The proof is part of the named stage.
 
-```
-┌────────────────────────────────────────────────────────────┐
-│ Apps: File Manager · Game Center · Arcade · Store · …      │  public/js/apps
-├────────────────────────────────────────────────────────────┤
-│ Desktop Shell: WM · Dock · Menu bar · Panels · Login       │  public/js/{wm,shell}
-├────────────────────────────────────────────────────────────┤
-│ Core: bus · store · api client · users · notify · inputs   │  public/js/core
-├────────────────────────────────────────────────────────────┤
-│ Banana OS backend (Node): sandboxed FS · system sampler    │  server/
-├────────────────────────────────────────────────────────────┤
-│ Stage 4+: Linux kernel · systemd services · Wayland ·      │  (planned)
-│ GPU drivers · Wine/Proton/DXVK · Waydroid · package mgr ·  │
-│ power management · security services · installer           │
-└────────────────────────────────────────────────────────────┘
-```
+## 1. Principles
 
-## Module map (Stage 1)
+1. **Build on Bazzite, not beside it.** Banana OS is a custom Bazzite image. The kernel, drivers, Flatpak runtime, update system and rollback come from Bazzite and Fedora. Banana does not build a kernel, a compositor or a package manager.
+2. **Desktop first.** The first native milestone is a desktop people can log into and use. Gaming tools come after the desktop works.
+3. **Use what KDE already provides.** Windows are managed by KWin. Notifications, power, networking, Bluetooth, displays and file operations use the KDE and freedesktop services. Banana adds the look, the glue and the gaming features. It does not re-implement them.
+4. **No fake capability.** A feature is shown as working only when it runs against a real system service. Anything that cannot run yet is shown as "Not available" or "Simulation", with the reason. This rule carries over from the web prototype.
+5. **Keep the web prototype as the design reference.** It is not shipped. Its tests and pure game logic move into the native project.
+6. **Reduce effects on weak systems.** Animations are optional and can be switched off, as in the prototype's Reduce Motion setting. Native QML effects follow the same switch.
 
-| Module | Responsibility |
-|---|---|
-| `server/index.js` | HTTP server, static files, JSON API routing |
-| `server/lib/fsService.js` | Host file access. Realpath checks keep every path inside the allowed roots (home + mounted USB). |
-| `server/lib/systemSampler.js` | Real metrics from `/proc`, `/sys`, `os`, and `nvidia-smi` if installed |
-| `public/js/main.js` | Session orchestration, settings application, global shortcuts |
-| `public/js/shell/boot.js` | Startup sequence and login / account setup |
-| `public/js/shell/desktop.js` | Wallpaper, desktop icons, folders, shortcuts |
-| `public/js/shell/dock.js` | Dock with magnification and running indicators |
-| `public/js/shell/menubar.js` | Menu bar, status items, battery |
-| `public/js/shell/panels.js` | Control Center, Notification Center, toasts |
-| `public/js/shell/dialog.js`, `contextMenu.js` | Modal prompts and context menus |
-| `public/js/wm/windowManager.js` | Windows: move, resize, snap, focus, minimize, maximize |
-| `public/js/core/*` | Bus, persisted store, API client, users (PBKDF2), notifications, gamepad input |
-| `public/js/apps/*` | One module per application; `registry.js` lists them |
-| `public/js/games/logic.js` | Pure game rules (unit-tested) |
-| `public/js/games/views.js` | Canvas/DOM views for the arcade games |
+## 2. Foundation
 
-## Adding an app
+### 2.1 Bazzite Desktop (Planned)
 
-1. Create `public/js/apps/<name>.js` exporting `app = { id, name, icon, tone, size, mount(ctx) }`.
-2. Register it in `public/js/apps/registry.js`.
-3. Add it to `DOCK_ORDER` if it should be in the dock.
-4. Add its catalogue entry in `BUILTIN` (`apps/store.js`) for description and category.
+Bazzite is a custom Fedora Atomic image built with Universal Blue. Facts used here come from the Bazzite and Universal Blue documentation:
 
-`mount(ctx)` gets `body` (the window content element), `win`, `title(text)`, `params`,
-and returns an optional `{ destroy() }` for cleanup.
+- Desktop variants include `bazzite` (KDE Plasma, AMD and Intel GPUs), `bazzite-nvidia` and `bazzite-nvidia-open` (KDE Plasma, NVIDIA GPUs), and `bazzite-deck` (KDE Plasma with Steam Gaming Mode, for handhelds and HTPCs). Source: https://docs.bazzite.gg/General/FAQ/
+- The operating system is an image. Updates are staged and take effect after a reboot. Rollback to a previous image is supported. Source: https://docs.bazzite.gg/General/FAQ/
+- Software layered on the system uses `rpm-ostree`. Most user software is expected to come from Flatpak. Source: https://docs.bazzite.gg/General/FAQ/
+- Custom images are built from a `Containerfile` that starts from a Universal Blue base image (`FROM`), are signed with cosign, and are switched to with `bootc` or `rpm-ostree rebase`. Source: https://github.com/Themihas/bazzite-custom (template) and https://github.com/otonm/bazzite-custom (example).
 
-## Roadmap
+Banana OS will use `ghcr.io/ublue-os/bazzite:stable` as its base (see §11 for the variant decision).
 
-| Stage | Scope | Status |
+Consequences:
+
+- `/usr` is read-only on the installed system. Banana files go into the image at build time, not into `/usr` at runtime.
+- User data and configuration live in the home folder, which survives image updates and rollbacks.
+- Development tools are installed in a container (for example a toolbox or distrobox), not on the host. See `DEVELOPMENT_ENVIRONMENT.md`.
+
+### 2.2 KDE Plasma and KWin (Planned)
+
+| Component | Responsibility in Banana OS | Banana changes it |
 |---|---|---|
-| 1 | Desktop shell UI, real backend services, arcade games | **This release** |
-| 2 | Hardening of window/app behaviour, persistence, accessibility, keyboard navigation everywhere | next |
-| 3 | Backend services: package-manager facade, archive manager, terminal (PTY bridge), settings persistence to disk | planned |
-| 4 | Linux distribution: kernel config, systemd services, Wayland compositor, power and GPU drivers, network/Bluetooth managers | planned |
-| 5 | Windows compatibility (Wine, Proton, DXVK, VKD3D-Proton, per-game compatibility tests), Banana Droid (Waydroid), Steam, save management | planned |
-| 6 | Installer (UEFI live ISO, Bootable USB, install alongside Windows, partitioning), secure updates, firewall, system restore | planned |
-| 7 | Testing and optimisation: boot time, RAM/CPU budgets, GPU paths, hardware matrix | planned |
+| **KWin** (Wayland compositor) | Window management, decorations, tiling, focus, effects, input routing, screen output | No changes to KWin. Window behaviour is adjusted through KWin rules and KWin scripts (see §6.2). |
+| **plasmashell** | Desktop, panels, system tray, Plasma notifications, launcher menu | Banana adds a Look-and-Feel package (theme, wallpaper, layouts) and Banana panels and applets (§4). |
+| **Plasma System Settings** | Settings UI for display, power, network, Bluetooth, input, users | Banana adds its own settings pages as KCM modules for Banana-specific options. |
+| **Power, network, Bluetooth, audio, displays** | Provided by PowerDevil, NetworkManager, BlueZ, PipeWire, KScreen | Banana reads and controls these through their existing interfaces. |
 
-## Testing
+Source for the KWin facts: KWin is the default Wayland session in Plasma 6, with QML and JavaScript scripting and support for the xdg-shell and wlr-layer-shell protocols. Source: https://grokipedia.com/page/KWin (a summary; the upstream documentation must be checked in Stage 3.1). Plasma 6.8 removes the X11 session; the reference target is Wayland only. Source: https://en.wikipedia.org/wiki/KDE_Plasma_6
 
-- `npm test`: backend (sandbox, API, metrics parsers), game rules, calculator parser.
-- Browser smoke test (not part of the repo): startup → account creation → desktop → apps,
-  checked with a headless Chromium. No JavaScript errors were logged.
+### 2.3 Wayland (Planned)
+
+- All Banana components must run as Wayland clients. There is no X11 path.
+- Global shortcuts, window placement and screenshots use the compositor's or the portal's interfaces. Components do not try to read or move other windows directly.
+- Overlay components (for example an optional top bar or dock) that need to sit outside normal windows use **wlr-layer-shell**, through LayerShellQt. This is the same mechanism used by third-party Plasma overlay projects, for example https://github.com/PatrickLmbn/dynamic-island (an example only; not a dependency).
+
+## 3. Application framework: Qt 6 and QML (Planned)
+
+- **Language split.** C++ (Qt 6) for system-facing code (services, D-Bus, file access, hardware monitoring, Flatpak and desktop-entry handling). QML for all user interface. Plain JavaScript for pure game rules, which QML imports directly.
+- **Qt modules.** Qt Core, Gui, Qml, Quick, Quick Controls, DBus, Concurrent, Test, plus KDE Frameworks 6 where they already provide the feature (KConfig, KIO, KService, KCoreAddons, KNotifications, KI18n). KDE Frameworks 6 is on Qt 6.
+- **Model–view separation.** Each data source is a C++ `QAbstractListModel` or `QObject` exposed to QML. QML contains no system calls.
+- **Theming.** Banana colours, radii, spacing and typography are defined once in a Qt theme module (`BananaTheme`). The values come from the web prototype's design tokens (`main.css`, `appearance.css`). Every component uses the theme; none hard-codes colours.
+- **Icons.** One icon style for the whole system. The prototype's `icons.js` set is the source for SVG icons. Icons are shipped as SVG and used through a single `BananaIcon` component.
+- **Motion.** Animation durations are read from the settings service. "Reduce motion" sets them to zero. This matches Stage 2 behaviour.
+- **Localisation.** Strings are wrapped for `KI18n`/Qt translation from the first native commit.
+- **UI toolkit decision (open).** Qt Quick Controls with a custom Banana style is the default. KDE's Kirigami would give better integration with KDE apps but imposes its own look. See §12, open question Q2.
+
+## 4. Banana Desktop Shell
+
+The shell is the set of components that make the desktop look and behave like Banana OS. Two implementation options are proposed. The choice is an open decision (§12, Q1), to be tested in Stage 3.2.
+
+**Option A (recommended): Plasma-hosted shell.** Banana is a Look-and-Feel package (layouts, theme, wallpaper, default panels) plus Banana panel and dock applets that run inside plasmashell. KWin, plasmashell and the system tray stay as they are.
+- Pros: the stable KDE session stays intact; less code; updates to Plasma keep working; the desktop, panels and tray are already real.
+- Cons: the dock and bar are limited to what Plasma's containment API allows; the magnification and motion effects are harder to match exactly.
+
+**Option B: standalone layer-shell shell.** plasmashell is kept for the tray and the desktop, while Banana draws its own dock and top bar as separate Qt/QML processes using layer-shell.
+- Pros: full control of the look and motion.
+- Cons: two shells compete for the screen edges; more Wayland and input-region work; higher risk of layout bugs on other screens.
+
+**Rejected: replacing plasmashell.** Replacing the shell removes the tray, the notification server and the KDE settings integration. It is not planned.
+
+### 4.1 Component designs
+
+Each component lists responsibilities, technology, interfaces, dependencies and testing.
+
+**(1) Banana Shell (the package and session glue)**
+- Responsibilities: ship the Look-and-Feel package, default layouts, the wallpaper, the autostart entries for Banana services, and the first-run setup.
+- Technology: Plasma Look-and-Feel package (metadata and QML), KPackage, autostart desktop entries.
+- Interfaces: the Look-and-Feel package name `org.bananaos.desktop`; autostart entries under `/usr/share/autostart/`.
+- Dependencies: plasmashell, KPackage.
+- Testing: install the package in the VM, log in, check the layout and the autostarted services with `systemctl --user` and `busctl --user`. Screenshot comparison against a reference.
+
+**(2) Desktop Workspace**
+- Responsibilities: wallpaper, desktop icons for user folders and favourites, the desktop context menu (Open, Change wallpaper, Settings).
+- Technology: Plasma desktop containment, QML desktop applet, `KIO` for folder contents.
+- Interfaces: desktop folder items are `.desktop` files or file URLs.
+- Dependencies: plasmashell, KIO.
+- Testing: QML tests for the context menu actions; VM test that each action opens the right window.
+
+**(3) Dock**
+- Responsibilities: pinned and running applications, running indicators, drag to reorder, the app launch action, a right-click menu.
+- Technology: Plasma panel applet (Option A) or a layer-shell QML process (Option B). Data from KWin's window list (through the Plasma tasks model) and from the desktop-entry model.
+- Interfaces: pinned list in `bananaosrc`; app launch through §5.
+- Dependencies: plasmashell's tasks model or KWin.
+- Testing: QML unit tests for the model logic (pin, unpin, reorder). VM test: a launched app shows the running indicator and is removed when closed.
+
+**(4) Application Launcher**
+- Responsibilities: search and open installed applications, Flatpak apps and games, with categories and recents.
+- Technology: Plasma application launcher model (Option A) or a QML grid over the desktop-entry model (Option B). Search uses the desktop-entry names and keywords.
+- Interfaces: `ApplicationModel` from §5; launch through `KIO::ApplicationLauncherJob`.
+- Dependencies: KService, KIO, the Flatpak export directories.
+- Testing: QML tests with a fixture set of desktop entries; VM test that searching for a known app opens it.
+
+**(5) Control Center**
+- Responsibilities: quick toggles (Wi-Fi, Bluetooth, power profile, display brightness, audio volume, Do Not Disturb, Reduce motion, Gaming mode), with links to full settings pages.
+- Technology: QML panel. Each toggle calls an existing service: NetworkManager and BlueZ over D-Bus, PowerDevil, PipeWire through its D-Bus or `wpctl`, KScreen for displays, the Banana settings service for Banana toggles.
+- Interfaces: §7 (settings service) and §8 (hardware service) for read-only data. Toggles change the real system through the owning service.
+- Dependencies: NetworkManager, BlueZ, PowerDevil, PipeWire, KScreen.
+- Testing: unit tests for the state mapping with mocked service objects; VM test for each toggle that the system state changes (for example `nmcli radio wifi`). A toggle with no backend on the machine is hidden or shown as "Not available", never as a working switch.
+
+**(6) Notification Center**
+- Responsibilities: list of recent notifications, Do Not Disturb, clearing, and grouping by application.
+- Technology: the freedesktop Notifications service is owned by plasmashell. Banana does not replace it. Banana provides a styled QML view over the notification history that Plasma exposes, if the interface exists (to be confirmed in Stage 3.2).
+- Interfaces: `org.freedesktop.Notifications` (existing Plasma service). Banana does not register that name.
+- Dependencies: plasmashell notification service.
+- Testing: VM test: send `notify-send`, check that the entry appears and that Do Not Disturb suppresses the popup. If the Plasma history interface is not available, the Notification Center shows "Not available" and the Plasma tray remains the source.
+
+**(7) Window integration**
+- Responsibilities: window rules for Banana apps and games (for example, a game window opens fullscreen when Gaming mode is on), window snapping shortcuts, and the Banana window decoration if one is chosen.
+- Technology: KWin rules (declarative, in KDE settings) and, where rules are not enough, a KWin script (JavaScript or QML) loaded through KWin's scripting D-Bus interface (`org.kde.kwin.Scripting`). KWin scripts are documented in the KWin scripting API (see §2.2 sources).
+- Interfaces: the rule files in `kwinrulesrc` and the script package `org.bananaos.windowing`.
+- Dependencies: KWin.
+- Testing: the KWin script runs in the VM Plasma Wayland session; a test script moves a test window and the result is checked with the window list. No changes to KWin itself.
+
+**(8) Settings service**
+- Responsibilities: read and write Banana settings, emit change signals, validate values, migrate from the prototype's `localStorage` format on first run.
+- Technology: C++ and KConfig with KConfigXT schema (`bananaos.kcfg`). Stored in `~/.config/bananaosrc` (user) and `/usr/share/banana/defaults/` (defaults in the image).
+- Interfaces: D-Bus object `org.bananaos.Settings` on the session bus. Methods: `Get(group, key)`, `Set(group, key, value)`. Signal: `Changed(group, key)`. Values are validated against the schema before they are written.
+- Dependencies: KConfig, Qt DBus.
+- Testing: unit tests (Qt Test) for schema validation, defaults, and migration of a sample prototype export. VM test: change a setting, log out and in, check that it persists.
+
+**(9) Hardware monitoring service**
+- Responsibilities: CPU, memory, GPU, disk, network, temperature, battery and power profile, each with its source and an explicit "not available" state.
+- Technology: C++ service `bananad-hw` running as a user service (`systemd --user`). Sources:
+  - CPU, memory, network counters, thermal zones: `/proc` and `/sys` (the prototype's `systemSampler.js` is the reference).
+  - Disk usage: `statfs`.
+  - Battery and power profile: UPower and PowerDevil over D-Bus.
+  - NVIDIA GPU: NVML (`libnvidia-ml`) if present, else `nvidia-smi`. AMD and Intel GPU: sysfs, only if the driver exposes it (to verify on real hardware).
+- Interfaces: D-Bus object `org.bananaos.Hardware`. Each metric has a `value` and an `available` flag. Unavailable metrics are `available=false`, never zero.
+- Dependencies: Qt DBus, UPower, PowerDevil, optional NVML.
+- Testing: unit tests with recorded fixtures of `/proc` and `/sys` text (the prototype's parser tests move here). VM test: each metric is either a plausible live value or `available=false`. No simulated metrics in the shipped service.
+
+## 5. Application discovery and launching (Planned)
+
+- **Discovery.** Desktop entries (`.desktop` files) are read from `/usr/share/applications`, `~/.local/share/applications`, and the Flatpak export directories (`/var/lib/flatpak/exports/share/applications` and the per-user equivalent). KService exposes them as a model.
+- **Games.** Games appear in the same model when they have a desktop entry. Steam games are listed through Steam's library data (the Steam client's `libraryfolders.vdf` and app manifests) in Stage 3.4. Steam's own launch URI (`steam://rungameid/<id>`) is used to start them; Banana does not run game binaries itself.
+- **Launching.** `KIO::ApplicationLauncherJob` or the desktop-entry `Exec` line through the portal (see §6.1). No shell string concatenation. Launch failures are reported to the user with the reason.
+- **Status.** A launched application is shown as running only when KWin reports a window for it, not when the process starts.
+
+## 6. File access and permission model
+
+### 6.1 Files and sandboxing (Planned)
+
+- **Native Banana apps are Flatpak apps.** Each app declares only the permissions it needs in its manifest (`finish-args`). Default: no home folder access, no network, no device access.
+- **File dialogs** use the **xdg-desktop-portal** FileChooser. A sandboxed app receives only the file the user picks.
+- **Opening files** uses the OpenURI portal.
+- **Screenshots and screen recording** use the Screenshot and ScreenCast portals. Banana does not capture the screen directly. The user grants permission through the portal.
+- **Notifications** use the freedesktop Notifications interface (portal-compatible).
+- **Unsandboxed Banana services** (the settings service and hardware service) run as the user, inside the user's session, with no root rights.
+- The web prototype's sandbox rule ("every path must resolve inside the allowed roots, checked with `realpath`") is kept as a test specification for the native file layer, even though KIO and portals enforce it differently.
+
+### 6.2 Files managed by the File Manager (Planned)
+
+Dolphin (the KDE file manager, using KIO) is the first file manager. A Banana-styled File Manager is considered in Stage 3.4 only if Dolphin cannot meet the prototype's requirements (see `MIGRATION_PLAN.md`).
+
+### 6.3 Privileged actions (Planned)
+
+- No Banana service runs as root in Stages 3.0–3.4.
+- Any privileged action (for example installing a system package) goes through **polkit**, with an action ID under `org.bananaos.*` and a clear prompt. The default is to deny.
+- Package installation at system level is done in the **image build**, not at runtime.
+
+## 7. Settings persistence (Planned)
+
+| Scope | Storage | Owner |
+|---|---|---|
+| Banana desktop preferences (theme, dock items, motion, gaming mode) | `~/.config/bananaosrc`, KConfig with `bananaos.kcfg` schema | Settings service |
+| Game library personal entries and per-game settings | `~/.local/share/banana/games.json` (versioned JSON, written atomically) | Game library service (Stage 3.4) |
+| Favourites and recent items (files, games) | KConfig group in `bananaosrc` | Settings service |
+| System settings (display, power, network) | Their existing stores (KScreen, PowerDevil, NetworkManager) | Owning service |
+| Account | The system account (`/etc/passwd`, PAM) | Login system. The prototype's browser accounts are not migrated. |
+
+Rules:
+
+- Writes are atomic (write to a temporary file, then rename).
+- Every file has a schema version. An unknown version is not overwritten; the service reports it and keeps the defaults.
+- The prototype's `localStorage` values (keys `banana.*`) can be imported once from an exported JSON file. The import is optional and is tested in Stage 3.3.
+
+## 8. Flatpak application integration (Planned)
+
+- **Banana apps.** Each native Banana app ships as a Flatpak with the app ID `org.bananaos.<AppName>`. Manifests live in the repository, and the builds are tested in the VM.
+- **Third-party apps.** Flathub is the source for Steam (if not already in the base image), Chromium or Chrome, media players, and other tools. Banana's Store page is a view over Flathub metadata and the installed list. It does not run its own package store.
+- **Flatpak status is real.** The Store shows installed and updatable states from `flatpak list` and the Flathub API, never a made-up catalogue status.
+- **Runtime.** Banana apps use the Freedesktop or KDE Flatpak runtime. Qt 6 and KDE Frameworks 6 are provided by the KDE runtime.
+- **Bazzite defaults.** Bazzite already installs its own Flatpak set. Banana does not remove it; it only adds.
+
+## 9. Custom Bazzite image strategy (Planned, prototype in Stage 3.5)
+
+Build outline:
+
+1. A repository directory `image/` contains a `Containerfile` starting from `FROM ghcr.io/ublue-os/bazzite:stable` (or the chosen variant).
+2. The build copies in: the Banana RPM packages (built in a build stage from the native sources), the default settings files, the wallpapers and icons, the Look-and-Feel package, and the autostart entries.
+3. The build removes nothing from Bazzite. Any package removal is a documented, reviewed change.
+4. The image is built and signed with cosign in CI (following the Universal Blue template). The signing key is stored as a repository secret.
+5. Users switch with `bootc switch` or `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/<owner>/<image>`. Rollback is through the boot menu or `rpm-ostree rollback`.
+6. An installer ISO is **not** built in Stage 3.x. A bootable production ISO is out of scope until a later stage.
+
+Rules for the image:
+
+- The image must boot in a VM before any hardware target is claimed.
+- Every package added to the image is listed in the image's `packages.md` with its reason.
+- No driver is added unless it is needed for a named hardware target and tested.
+
+## 10. Security boundaries
+
+| Boundary | Protection | Status |
+|---|---|---|
+| Web prototype HTTP API | None. Accepts cross-origin writes and binds to all interfaces. | **Existing, critical issue.** See §10.1. |
+| Native apps ↔ files | Flatpak permissions and portals | Planned |
+| Native services ↔ session bus | Only the same user's session can call them. Any process running as the same user can still call them; methods that change state must validate input and report errors. | Planned |
+| Privileged operations | polkit, default deny | Planned |
+| Image supply chain | cosign signature, verified by Bazzite's tooling on update | Planned (Stage 3.5) |
+| Game binaries | Not run by Banana. Run by Steam, Proton or the user's launcher, in their own sandbox or process. | Planned |
+| Telemetry | None planned. Any future network call is listed in the privacy notes. | Planned |
+
+### 10.1 The web prototype API (existing, must be fixed or retired)
+
+The audit found that `POST` requests with `Content-Type: text/plain` are accepted from any origin, so a web page can create and delete files inside the sandbox roots while the server runs. The server also listens on all interfaces. The prototype is not shipped in the image, so the risk ends at the prototype's use. Until then, the server should bind to `127.0.0.1`, require `application/json`, reject unknown `Origin` headers, and use a per-session token. This is a small, separate fix and is in the roadmap.
+
+## 11. Existing, planned and experimental: summary
+
+| Item | Status |
+|---|---|
+| Web prototype (HTML/CSS/JS + Node.js) | **Existing.** Tested (85 unit tests, browser checks). Design reference only. |
+| Prototype API security | **Existing, flawed.** Fix or retire. |
+| Pure game rules (chess, solitaire, Connect Four, Minesweeper) | **Existing.** Reused in the native project. |
+| Bazzite as base image | **Planned.** Not yet installed or tested. |
+| Variant choice (`bazzite`, `bazzite-nvidia`, `bazzite-deck`) | **Planned.** Decision in Stage 3.1 based on the VM and the first hardware target. |
+| Plasma 6 on Wayland with KWin | **Planned.** Verified in the VM in Stage 3.1. |
+| Shell option A or B | **Experimental.** Proof in Stage 3.2. |
+| Qt 6 / QML application framework | **Planned.** Build in Stage 3.1 with a hello-world app. |
+| Settings service (KConfig + D-Bus) | **Planned.** Stage 3.3. |
+| Hardware monitoring service | **Planned.** Stage 3.3. Source list is a design, values not yet read. |
+| Notification Center history interface | **Experimental.** Depends on what Plasma exposes. |
+| Flatpak integration | **Planned.** Stage 3.4. |
+| Steam library discovery | **Experimental.** Needs a Steam install in the VM. |
+| Wine/Proton/DXVK | **Needs real OS and real games.** Not in any stage here. |
+| Custom image | **Planned.** Prototype in Stage 3.5. Not a production ISO. |
+
+## 12. Open questions
+
+- **Q1. Shell option A (Plasma-hosted) or B (standalone layer-shell)?** Decided by a proof in Stage 3.2.
+- **Q2. UI toolkit: Qt Quick Controls with custom style, or Kirigami?** Default is Qt Quick Controls.
+- **Q3. Base variant:** `bazzite` (AMD/Intel) for the first VM target, or the NVIDIA variant? Default: `bazzite` for the VM; hardware targets are chosen by the owner.
+- **Q4. File manager:** Dolphin first, or a Banana-styled File Manager from the start?
+- **Q5. Gaming launcher policy:** should Banana depend on Steam being installed in the image, or install it as Flatpak on first run?
+- **Q6. Repository layout:** a new top-level native project (for example `banana-native/`) next to `banana-os/` (the prototype), or inside it? Default: separate directory, so the prototype stays runnable.
+- **Q7. Licensing:** the repository's `banana-os` package is `UNLICENSED`. The license of the native code and of the image must be chosen before publication. The root project has its own license.
+- **Q8. Hardware targets:** which real machines will be tested? No hardware claim is made until one is tested.
+
+## 13. Technical risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Plasma or KWin changes break Look-and-Feel or applets | Shell breaks after an update | Pin the Plasma version in the image; add a VM test to CI |
+| Shell option A cannot match the dock motion | Visual gap with the prototype | Accept the gap, or pick option B (Q1) |
+| The Notification Center cannot read Plasma's history | Missing feature | Show "Not available"; rely on the tray |
+| GPU acceleration is not available in the VM | Rendering and performance tests are not valid | Do not claim GPU results from the VM. Test on real hardware. Record the renderer string. |
+| Steam or Proton behaviour changes | Game launch breaks | Launch through Steam's own URI; test each supported game; do not guarantee a game |
+| Web prototype API exploited while running | Files deleted or overwritten | Fix §10.1 now; retire the prototype API from any shared setup |
+| Image updates break user settings | Settings lost | Schema versions, atomic writes, migration tests |
+| Repository contains an unrelated Windows product | Confusion, larger clone | Documented in the audit; a decision on splitting is needed (Q6) |
+| Scope creep into a kernel, compositor or installer | Schedule failure | Out of scope by rule; each stage has acceptance criteria |
+| Licence not chosen | Cannot publish | Q7 |
+
+## 14. What this document does not decide
+
+- The hardware targets and the GPU vendor.
+- Whether Steam, Lutris or Waydroid are kept in the image (to be checked in the VM, Stage 3.1).
+- The installer.
+- Any compatibility claim for any game.

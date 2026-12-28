@@ -57,3 +57,16 @@ docs/              Architecture and roadmap
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and design rules.
+
+## Native Banana OS (Stage 3.0, architecture only)
+
+Banana OS is moving to a native desktop on **Bazzite (KDE Plasma, KWin, Wayland)** with **Qt 6 and QML**. This web prototype stays as the design reference.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): native architecture (proposal, awaiting approval)
+- [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md): how each web feature moves
+- [docs/DEVELOPMENT_ENVIRONMENT.md](docs/DEVELOPMENT_ENVIRONMENT.md): Bazzite KDE VM setup
+- [docs/REPOSITORY_AUDIT.md](docs/REPOSITORY_AUDIT.md): inventory and reuse decisions
+- [docs/ROADMAP.md](docs/ROADMAP.md): Stages 3.0–3.5 with acceptance criteria
+- [docs/LEGACY_WEB_PROTOTYPE.md](docs/LEGACY_WEB_PROTOTYPE.md): the previous web architecture
+
+No native code exists yet. The web prototype has a known security issue in its API; see ARCHITECTURE §10.1.
