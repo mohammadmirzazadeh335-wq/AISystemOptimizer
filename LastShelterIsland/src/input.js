@@ -25,6 +25,7 @@ export class Input {
     this.toggleVehicle = false;
     this.togglePause = false;
     this.toggleDebug = false;
+    this.toggleView = false;  // edge trigger: First/Third person toggle
     this.mouse = { x: 0, y: 0, down: false, dx: 0, dy: 0 };
     this.aim = false;          // right mouse button held (aim / ADS)
     this.pointerLocked = false;
@@ -80,6 +81,7 @@ export class Input {
       if (c === 'Escape' && !document.pointerLockElement) this.togglePause = true;
       if (c === 'KeyP') this.togglePause = true;
       if (c === 'F3') this.toggleDebug = true;
+      if (c === 'KeyH') this.toggleView = true;
     }
     // any keydown prevents browser scroll
     if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(c)) e.preventDefault();
@@ -106,7 +108,7 @@ export class Input {
     this.toggleFlashlight = false;
     this.toggleDrive = false; this.toggleInventory = false; this.toggleCrafting = false;
     this.toggleMap = false; this.toggleQuests = false; this.toggleShelter = false;
-    this.toggleVehicle = false; this.togglePause = false; this.toggleDebug = false;
+    this.toggleVehicle = false; this.togglePause = false; this.toggleDebug = false; this.toggleView = false;
     this.mouse.dx = 0; this.mouse.dy = 0;
   }
 }

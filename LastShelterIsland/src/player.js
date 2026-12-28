@@ -32,6 +32,10 @@ export class Player {
 
     this.flashlightOn = false;
     this._flashlight = null;
+    this.viewMode = 'third'; // 'third' | 'first'
+    this._firstPerson = false;
+    this._cameraAttachedWeapon = null;
+    this._weaponName = null;
 
     // procedural humanoid rig
     const rig = buildHumanoidRig({
@@ -67,6 +71,7 @@ export class Player {
   }
 
   setWeapon(name) {
+    this._weaponName = name;
     // dispose old mesh
     if (this._weaponMesh && this._weaponMesh.parent) this._weaponMesh.parent.remove(this._weaponMesh);
     this._weaponMesh = null;
@@ -107,8 +112,30 @@ export class Player {
       knob.position.set(0, 0.36, 0);
       mesh.add(knob);
     }
-    // attach to right hand
-    this.rig.joints.weaponHolder.add(mesh);
+    // attach — third person: right hand of the rig; first person: camera view
+    if (this._firstPerson) {
+      const cam = this.game?.camera;
+      if (cam) {
+        // clean up any stray holder
+        this._cameraAttachedWeapon = mesh;
+        cam.add(mesh);
+        mesh.position.set(0.26, -0.2, -0.5);
+        mesh.rotation.set(-Math.PI / 2 + 0.14, 0.15, 0.06);
+        mesh.scale.setScalar(cfg.scale * 0.85);
+      } else {
+        this.rig.joints.weaponHolder.add(mesh);
+        mesh.position.set(0, -0.12, 0.1);
+        mesh.rotation.x = -0.5;
+        mesh.rotation.y = 0.35;
+        mesh.scale.setScalar(cfg.scale);
+      }
+    } else {
+      this.rig.joints.weaponHolder.add(mesh);
+      mesh.position.set(0, -0.12, 0.1);
+      mesh.rotation.x = -0.5;
+      mesh.rotation.y = 0.35;
+      mesh.scale.setScalar(cfg.scale);
+    }
     this._weaponMesh = mesh;
   }
 
@@ -223,6 +250,62 @@ export class Player {
     this.camPos.lerp(desired, Math.min(1, dt * 9));
     camera.position.copy(this.camPos);
     camera.lookAt(target.x, target.y + 0.4, target.z);
+  }
+
+  // setter: first/third person view mode (syncs mesh visibility + weapon)
+  setViewMode(mode) {
+    const m = mode === 'first' ? 'first' : 'third';
+    const changed = m !== this.viewMode;
+    this.viewMode = m;
+    // weapon currently parented to rig; re-parent to camera in first person
+    this._firstPerson = m === 'first';
+    this._syncWeaponView();
+    this.mesh.visible = m !== 'first';
+    return m;
+  }
+
+  get isFirstPerson() { return this.viewMode === 'first'; }
+
+  // re-parent the held weapon mesh to match the active view mode
+  _syncWeaponView() {
+    if (!this._weaponMesh) return;
+    const mesh = this._weaponMesh;
+    // detach from wherever it currently lives
+    if (mesh.parent) mesh.parent.remove(mesh);
+    const cfg = WEAPON_MESH_CONFIG[this._weaponName || 'knife'] || WEAPON_MESH_CONFIG.knife;
+    if (this._firstPerson) {
+      const cam = this.game?.camera;
+      if (cam) {
+        this._cameraAttachedWeapon = mesh;
+        cam.add(mesh);
+        mesh.position.set(0.26, -0.2, -0.5);
+        mesh.rotation.set(-Math.PI / 2 + 0.14, 0.15, 0.06);
+        mesh.scale.setScalar(cfg.scale * 0.85);
+        return;
+      }
+    }
+    // third person: rig right hand
+    this._cameraAttachedWeapon = null;
+    this.rig.joints.weaponHolder.add(mesh);
+    mesh.position.set(0, -0.12, 0.1);
+    mesh.rotation.x = -0.5;
+    mesh.rotation.y = 0.35;
+    mesh.scale.setScalar(cfg.scale);
+  }
+
+  // first-person camera — eye-level, look along yaw/pitch
+  updateCameraFirstPerson(dt, camera, world) {
+    // pos.y = eye height above ground (already set by update())
+    const px = this.pos.x, pz = this.pos.z, py = this.pos.y;
+    camera.position.set(px, py + 0.04, pz);
+    const pitch = this.pitch; // positive = looking down
+    const cp = Math.cos(pitch);
+    const dir = new THREE.Vector3(
+      Math.sin(this.yaw) * cp,
+      -Math.sin(pitch),
+      Math.cos(this.yaw) * cp
+    );
+    camera.lookAt(camera.position.x + dir.x, camera.position.y + dir.y, camera.position.z + dir.z);
   }
 
   // damage

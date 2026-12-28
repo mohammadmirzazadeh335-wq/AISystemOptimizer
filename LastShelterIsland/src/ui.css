@@ -301,3 +301,30 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0e0f; f
 #boot-error strong { color: #ff6b6b; }
 #boot-error small { color: rgba(255,255,255,0.5); }
 #runtime-error { display: none; position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 600; background: rgba(20, 10, 10, 0.9); border: 1px solid rgba(255, 107, 107, 0.4); color: #ffb4b4; font-family: monospace; font-size: 11px; padding: 6px 12px; border-radius: 8px; pointer-events: none; max-width: 90vw; }
+
+/* ============ V3.5 — interactive world map ============ */
+#map-panel .modal.wide { width: min(920px, 96vw); }
+#map-panel .map-layout { display: flex; gap: 12px; align-items: flex-start; }
+#map-panel .map-side { width: 218px; display: flex; flex-direction: column; gap: 10px; flex: 0 0 auto; }
+#map-panel #big-map { cursor: grab; user-select: none; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15); background: #14202a; max-width: 100%; }
+#map-panel #big-map:active { cursor: grabbing; }
+.map-zone-info { min-height: 118px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 10px; font-size: 13px; line-height: 1.45; color: #dbe4ea; }
+.map-zone-info .mz-icon { font-size: 26px; }
+.map-zone-info .mz-status { color: #ffd98a; font-weight: bold; margin: 3px 0; }
+.map-zone-info .mz-meta { color: #8aa0b8; font-size: 11px; }
+.mz-dim { color: #8aa0b8; font-size: 12px; }
+.map-missions-title { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: #8aa0b8; }
+.map-missions { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.m-row { display: flex; gap: 7px; align-items: baseline; padding: 2px 4px; border-radius: 6px; background: rgba(255,255,255,0.04); }
+.m-row span:first-child { flex: 0 0 auto; }
+.m-active span:first-child { color: #ffcc44; }
+.m-active { background: rgba(255,204,68,0.08); }
+.m-done span:first-child { color: #7ad17a; }
+.m-done { opacity: 0.8; }
+.m-avail { opacity: 0.45; }
+.map-legend { display: flex; gap: 14px; margin-top: 8px; align-items: center; font-size: 11px; color: #a8b8c8; }
+.map-legend .map-hint { margin-left: auto; color: #66727f; font-size: 10px; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.lg-player { background: #fff; border: 2px solid #ffcc44; }
+.lg-vehicle { background: #ffd98a; }
+.lg-zone { background: rgba(255,224,138,0.35); border: 1.5px solid #ffe08a; }

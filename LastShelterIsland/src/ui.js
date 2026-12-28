@@ -76,7 +76,7 @@ export class UI {
         <div class="stat"><span class="stat-ico">💧</span><div class="bar thirst"><div id="bar-thirst" class="fill"></div></div><span class="stat-val" id="val-thirst">80</span></div>
         <div class="stat"><span class="stat-ico">⚡</span><div class="bar stamina"><div id="bar-stamina" class="fill"></div></div><span class="stat-val" id="val-stamina">100</span></div>
       </div>
-      <div id="hud-hint">WASD move · Shift sprint · Space jump · E interact · LMB shoot · RMB aim · R reload · F flashlight · I inventory · Q missions · M map · Esc pause</div>
+      <div id="hud-hint">WASD move · Shift sprint · Space jump · E interact · LMB shoot · RMB aim · R reload · F flashlight · H first/third person · I inventory · Q missions · M map · Esc pause</div>
     `;
     this.minimap = this.el_hud.querySelector('#minimap');
     root.appendChild(this.el_hud);
@@ -99,7 +99,7 @@ export class UI {
           <button id="btn-settings" class="big-btn ghost">Settings</button>
           <button id="btn-exit" class="big-btn ghost">Exit</button>
         </div>
-        <div class="menu-foot">Controls: WASD · Shift · Jump · E · LMB · RMB · R · F · G · I · C · M · Q</div>
+        <div class="menu-foot">Controls: WASD · Shift · Jump · E · LMB · RMB · R · F · G · H (view) · I · C · M · Q</div>
       </div>
     `;
     root.appendChild(this.el_menu);
@@ -112,6 +112,9 @@ export class UI {
         <h2>Settings</h2>
         <label>Volume <input id="set-volume" type="range" min="0" max="100" value="45"></label>
         <label>Mouse sensitivity <input id="set-sensitivity" type="range" min="20" max="200" value="90"></label>
+        <label><input id="set-invert-y" type="checkbox"> Invert Y (mouse up = look down)</label>
+        <label>Flashlight range <input id="set-flash-range" type="range" min="8" max="55" value="30"> <b id="set-flash-range-val">30m</b></label>
+        <label>Flashlight intensity <input id="set-flash-intensity" type="range" min="5" max="160" value="55"> <b id="set-flash-intensity-val">55</b></label>
         <label>Quality <select id="set-quality">
           <option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
         </select></label>
@@ -212,8 +215,22 @@ export class UI {
     this.el_map.id = 'map-panel';
     this.el_map.innerHTML = `
       <div class="modal wide">
-        <h2>Raven Island</h2>
-        <canvas id="big-map" width="560" height="420"></canvas>
+        <h2>Raven Island <small id="map-subtitle">— live map · wheel to zoom · drag to pan</small></h2>
+        <div class="map-layout">
+          <canvas id="big-map" width="560" height="420"></canvas>
+          <aside class="map-side">
+            <div id="map-zone-info" class="map-zone-info">No zone selected — click a discovered zone.</div>
+            <div class="map-missions-title">Missions</div>
+            <div id="map-missions" class="map-missions"></div>
+            <button id="map-reset" class="btn ghost">Reset view</button>
+          </aside>
+        </div>
+        <div class="map-legend">
+          <span><i class="lg lg-player"></i> you</span>
+          <span><i class="lg lg-vehicle"></i> vehicles</span>
+          <span><i class="lg lg-zone"></i> discovered zones</span>
+          <span class="map-hint">Undiscovered zones stay hidden until you find them.</span>
+        </div>
         <button id="map-close" class="btn">Close (M)</button>
       </div>
     `;
@@ -288,7 +305,34 @@ export class UI {
 
     this.el_settings.querySelector('#set-close').addEventListener('click', () => this.closePanel('settings'));
     this.el_settings.querySelector('#set-volume').addEventListener('input', (e) => { const v = e.target.value / 100; g.audio.setEnabled(v > 0); if (g.audio.master) g.audio.master.gain.value = v * 0.45; });
-    this.el_settings.querySelector('#set-sensitivity').addEventListener('input', (e) => { g.sensitivity = e.target.value / 100; });
+    const sens = this.el_settings.querySelector('#set-sensitivity');
+    if (sens) {
+      sens.value = String(Math.round((g.sensitivity ?? 0.9) * 100));
+      sens.addEventListener('input', (e) => { g.setSensitivity?.(e.target.value / 100); });
+    }
+    const invert = this.el_settings.querySelector('#set-invert-y');
+    if (invert) {
+      invert.checked = !!g.invertY;
+      invert.addEventListener('change', (e) => { g.setInvertY?.(e.target.checked); });
+    }
+    const flashRange = this.el_settings.querySelector('#set-flash-range');
+    if (flashRange) {
+      flashRange.value = String(Math.round(g.flashlightRange ?? 30));
+      this.el_settings.querySelector('#set-flash-range-val').textContent = flashRange.value + 'm';
+      flashRange.addEventListener('input', (e) => {
+        g.setFlashlightRange?.(e.target.value);
+        this.el_settings.querySelector('#set-flash-range-val').textContent = e.target.value + 'm';
+      });
+    }
+    const flashIntensity = this.el_settings.querySelector('#set-flash-intensity');
+    if (flashIntensity) {
+      flashIntensity.value = String(Math.round(g.flashlightIntensity ?? 55));
+      this.el_settings.querySelector('#set-flash-intensity-val').textContent = flashIntensity.value;
+      flashIntensity.addEventListener('input', (e) => {
+        g.setFlashlightIntensity?.(e.target.value);
+        this.el_settings.querySelector('#set-flash-intensity-val').textContent = e.target.value;
+      });
+    }
     this.el_settings.querySelector('#set-quality').addEventListener('change', (e) => { g.setQuality?.(e.target.value); try { localStorage.setItem('ls_quality', e.target.value); } catch (e2) {} });
     this.el_settings.querySelector('#set-quality').value = this.game.quality || 'high';
     this.el_settings.querySelector('#set-hud').addEventListener('change', (e) => { this.el_hud.querySelector('#hud-hint').style.display = e.target.checked ? 'block' : 'none'; });
@@ -305,6 +349,8 @@ export class UI {
     this.el_vehicle.querySelector('#vehicle-close').addEventListener('click', () => this.closePanel('vehicle'));
     this.el_quests.querySelector('#quests-close').addEventListener('click', () => this.closePanel('quests'));
     this.el_map.querySelector('#map-close').addEventListener('click', () => this.closePanel('map'));
+    this.el_map.querySelector('#map-reset')?.addEventListener('click', () => this._resetMapView());
+    this._bindMapCanvas?.();
     this.el_drive.querySelector('#btn-exit-drive').addEventListener('click', () => g.toggleDrive());
     this.el_drive.querySelector('#btn-toggle-lights').addEventListener('click', () => { g.activeVehicle.toggleLights?.(); });
     this.el_end.querySelector('#btn-end-menu').addEventListener('click', () => { this.el_end.classList.remove('visible'); this.el_end.querySelector('.modal')?.classList.remove('visible'); this.game?._showMainMenu?.(); });
@@ -635,58 +681,261 @@ export class UI {
     section('Side Missions', bySide);
   }
 
+  // ---------- map canvas interactions ----------
+  _bindMapCanvas() {
+    const canvas = this.el_map?.querySelector('#big-map');
+    if (!canvas || canvas._mapBound) return;
+    canvas._mapBound = true;
+    canvas.style.touchAction = 'none';
+    const rectOf = () => canvas.getBoundingClientRect();
+    let dragging = false, dragMoved = 0, startX = 0, startY = 0, startOx = 0, startOy = 0;
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = rectOf();
+      const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+      this._mapZoomAt(mx, my, e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true; dragMoved = 0;
+      startX = e.clientX; startY = e.clientY;
+      const view = this._mapView || (this._mapView = { zoom: 1, ox: 0, oy: 0 });
+      startOx = view.ox; startOy = view.oy;
+      try { canvas.setPointerCapture?.(e.pointerId); } catch (err) {}
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const rect = rectOf();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const dx = (e.clientX - startX) * scaleX;
+      const dy = (e.clientY - startY) * scaleY;
+      dragMoved = Math.max(dragMoved, Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY));
+      const view = this._mapView || (this._mapView = { zoom: 1, ox: 0, oy: 0 });
+      view.ox = startOx + dx; view.oy = startOy + dy;
+      this._renderMap();
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (!dragging) return;
+      dragging = false;
+      if (dragMoved > 6) return; // a drag, not a click
+      const rect = rectOf();
+      const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+      this._mapClickAt(mx, my);
+    });
+
+    canvas.addEventListener('pointerleave', () => { dragging = false; });
+  }
+
   _renderMap() {
-    // draw on big map canvas
-    const canvas = this.el_map.querySelector('#big-map');
+    const canvas = this.el_map?.querySelector('#big-map');
     if (!canvas) return;
     const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
     const w = canvas.width, h = canvas.height;
+    const g = this.game;
+    const view = this._mapView || (this._mapView = { zoom: 1, ox: 0, oy: 0 });
+    const unit = (w * 0.4 / 100) * view.zoom; // px per world unit
+    const cx = w / 2 + view.ox, cy = h / 2 + view.oy;
+    const toX = (wx) => cx + wx * unit;
+    const toY = (wz) => cy + wz * unit;
+    const worldAt = (mx, my) => ({ x: (mx - cx) / unit, z: (my - cy) / unit });
+
+    // ---- bg / ocean / island ----
     ctx.clearRect(0, 0, w, h);
-    // bg
-    ctx.fillStyle = '#1a2230';
+    ctx.fillStyle = '#10202f';
     ctx.fillRect(0, 0, w, h);
+    // subtle grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx <= w; gx += unit * 25) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (let gy = 0; gy <= h; gy += unit * 25) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
     // ocean ring
     ctx.fillStyle = '#16303e';
-    ctx.beginPath(); ctx.arc(w/2, h/2, w*0.49, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 96 * unit * 1.18, 0, Math.PI * 2); ctx.fill();
     // island
     ctx.fillStyle = '#2e3b28';
-    ctx.beginPath(); ctx.arc(w/2, h/2, w*0.40, 0, Math.PI*2); ctx.fill();
-    // zones
-    for (const z of this.game.world ? this.game.world.zones || [] : []) { /* placeholder */ }
-    const { ZONES } = this._zoneImports();
-    const discovered = this.game?.story?.discovered || new Set();
-    for (const z of ZONES) {
-      const x = w/2 + (z.cx / 100) * (w * 0.42);
-      const y = h/2 + (z.cz / 100) * (h * 0.42);
-      const isDisc = discovered.has(z.id);
-      ctx.fillStyle = 'rgba(' + (z.color >> 16 & 0xff) + ',' + (z.color >> 8 & 0xff) + ',' + (z.color & 0xff) + ',' + (isDisc ? '0.6' : '0.22') + ')';
-      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (w * 0.42), 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = isDisc ? '#ffe08a' : '#77889a';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(x, y, (z.r / 100) * (w * 0.42), 0, Math.PI*2); ctx.stroke();
-      ctx.fillStyle = isDisc ? '#fff' : '#8a98a8';
-      ctx.font = (isDisc ? 'bold ' : '') + '10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(isDisc ? z.name : '???', x, y);
-    }
-    // vehicles on map
-    const vehicles = [this.game?.van, this.game?.pickup, this.game?.tank].filter(Boolean);
-    for (const v of vehicles) {
-      const x = w/2 + (v.x / 100) * (w * 0.42);
-      const y = h/2 + (v.z / 100) * (h * 0.42);
-      ctx.fillStyle = '#ffd98a';
-      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2); ctx.fill();
-    }
-    // player
-    const p = this.game.activeVehicle.driving ? this.game.activeVehicle : this.game.player;
-    const px = w/2 + (p.x / 100) * (w * 0.42);
-    const py = h/2 + (p.z / 100) * (h * 0.42);
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = '#ffcc44';
+    ctx.beginPath(); ctx.arc(cx, cy, 96 * unit, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5a6a4a';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 96 * unit, 0, Math.PI * 2); ctx.stroke();
+
+    // ---- discovered zones (unexplored stay hidden) ----
+    const meta = (g?.story?.ZONE_META) || [];
+    const discovered = g?.story?.discovered || new Set();
+    const selected = this._selectedZone;
+    const selectedMeta = meta.find(z => z.id === selected);
+    for (const z of meta) {
+      if (!discovered.has(z.id)) continue; // unexplored zones are hidden
+      const x = toX(z.cx), y = toY(z.cz), r = z.r * unit;
+      const isSel = z.id === selected;
+      const col = z.color ?? 0x6b7a8a;
+      ctx.fillStyle = 'rgba(' + (col >> 16 & 0xff) + ',' + (col >> 8 & 0xff) + ',' + (col & 0xff) + ',' + (isSel ? '0.62' : '0.42') + ')';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isSel ? '#ffe08a' : 'rgba(255,224,138,0.65)';
+      ctx.lineWidth = isSel ? 3 : 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      // icon + name (name only when zoomed enough or selected)
+      const showLabel = isSel || view.zoom >= 0.85 || (unit * z.r) > 34;
+      ctx.textAlign = 'center';
+      if (showLabel && z.icon) {
+        ctx.font = Math.round(Math.min(18, Math.max(12, r * 0.4))) + 'px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(z.icon, x, y - 2);
+      }
+      if (showLabel) {
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(z.name, x, y + (z.icon ? 14 : 0));
+      }
+    }
+
+    // shelter marker (home)
+    const shelter = meta.find(z => z.id === 'shelter') || { cx: 0, cz: 6, name: 'Raven Mansion' };
+    const sx = toX(shelter.cx), sy = toY(shelter.cz);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('⌂ HOME', sx, sy + 14);
+
+    // ---- vehicles ----
+    const vehicles = [g?.van, g?.pickup, g?.tank].filter(Boolean);
+    for (const v of vehicles) {
+      const x = toX(v.x), y = toY(v.z);
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x, y, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#241f10';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, 3.4, 0, Math.PI * 2); ctx.stroke();
+      // direction tick
+      ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(v.yaw) * 9, y + Math.cos(v.yaw) * 9); ctx.stroke();
+      ctx.font = '8px sans-serif'; ctx.fillStyle = '#ffe9b0';
+      ctx.fillText(v.kind === 'tank' ? 'T' : v.kind === 'pickup' ? 'P' : 'V', x, y - 7);
+    }
+
+    // ---- player (or active vehicle when driving) ----
+    const driving = !!(g?.activeVehicle?.driving);
+    const p = driving ? g.activeVehicle : (g?.player ? { x: g.player.pos.x, z: g.player.pos.z, yaw: g.player.yaw } : null);
+    if (p) {
+      const x = toX(p.x), y = toY(p.z);
+      // direction arrow
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI - p.yaw);
+      ctx.fillStyle = '#ffcc44';
+      ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 5); ctx.lineTo(0, 1.5); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffcc44'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // ---- compass / labels ----
+    ctx.textAlign = 'left';
+    ctx.font = '10px sans-serif';
+    ctx.fillStyle = '#8aa0b8';
+    ctx.fillText('↑ N', 8, 16);
+    ctx.textAlign = 'right';
+    ctx.fillText('Raven Island · 9 zones', w - 8, h - 8);
+
+    // store the mapping for click handling
+    this._mapScreen = { cx, cy, unit, toX, toY, worldAt, w, h };
+    this._renderMapSide?.(g, discovered, meta);
+  }
+
+  _renderMapSide(g, discovered, meta) {
+    // (info + missions stay in DOM; canvas purely shows the world)
+    this._updateMapInfo(this._selectedZone, g, discovered, meta);
+  }
+
+  // ---------- map interaction: info card + mission list ----------
+  _updateMapInfo(zoneId, g, discovered, meta) {
+    const el = this.el_map?.querySelector('#map-zone-info');
+    if (!el) return;
+    g = g || this.game;
+    discovered = discovered || g?.story?.discovered || new Set();
+    meta = meta || (g?.story?.ZONE_META) || [];
+    if (!zoneId) {
+      const total = meta.length, found = [...discovered].filter(id => meta.some(z => z.id === id)).length;
+      const active = (g?.quests?.quests || []).filter(q => q.state === 'active').length;
+      el.innerHTML = `<b>Raven Island</b><br><span class="mz-dim">${found}/${total} zones discovered · ${active} active missions</span><br><span class="mz-dim">Click a discovered zone to see its details.</span>`;
+    } else {
+      const z = meta.find(zz => zz.id === zoneId);
+      if (!z) { el.textContent = ''; }
+      else {
+        const status = discovered.has(z.id) ? 'Discovered ✓' : '?';
+        el.innerHTML = `<div class="mz-icon">${z.icon || '📍'}</div><b>${z.name}</b><div class="mz-status">${status}</div><div class="mz-meta">x: ${Math.round(z.cx)} · z: ${Math.round(z.cz)} · r: ${z.r}u</div>`;
+      }
+    }
+
+    // missions
+    const missionsEl = this.el_map?.querySelector('#map-missions');
+    if (!missionsEl) return;
+    const quests = g?.quests?.quests || [];
+    const active = quests.filter(q => q.state === 'active');
+    const done = quests.filter(q => q.state === 'complete');
+    const avail = quests.filter(q => q.state === 'available');
+    const row = (q, cls, label) => `<div class="m-row ${cls}"><span>${label}</span><span>${q.title}</span></div>`;
+    missionsEl.innerHTML =
+      active.map(q => row(q, 'm-active', '●')).join('') +
+      done.map(q => row(q, 'm-done', '✓')).join('') +
+      avail.map(q => row(q, 'm-avail', '○')).join('') ||
+      '<div class="mz-dim">No missions yet.</div>';
+  }
+
+  _setMapSelection(zoneId) {
+    this._selectedZone = zoneId || null;
+    this._renderMap();
+  }
+
+  // called by canvas events
+  _mapClickAt(mx, my) {
+    const g = this.game;
+    const discovered = g?.story?.discovered || new Set();
+    const meta = g?.story?.ZONE_META || [];
+    const world = this._mapScreen?.worldAt?.(mx, my);
+    if (!world) { this._setMapSelection(null); return; }
+    for (const z of meta) {
+      if (!discovered.has(z.id)) continue; // unexplored zones are not clickable
+      const d = Math.hypot(world.x - z.cx, world.z - z.cz);
+      if (d < z.r) { this._setMapSelection(z.id); return; }
+    }
+    this._setMapSelection(null);
+  }
+
+  _mapZoomAt(mx, my, direction) {
+    // direction: +1 zoom in, -1 zoom out
+    const view = this._mapView || (this._mapView = { zoom: 1, ox: 0, oy: 0 });
+    const scale = direction > 0 ? 1.16 : 0.86;
+    const newZoom = Math.min(3.2, Math.max(0.55, view.zoom * scale));
+    if (newZoom === view.zoom) return;
+    const screens = this._mapScreen;
+    const w = screens?.w || 560, h = screens?.h || 420;
+    const s = newZoom / view.zoom;
+    // keep the world point under the cursor fixed
+    view.ox = (mx - w / 2) * (1 - s) + view.ox * s;
+    view.oy = (my - h / 2) * (1 - s) + view.oy * s;
+    view.zoom = newZoom;
+    this._renderMap();
+  }
+
+  _mapDragPan(dx, dy) {
+    const view = this._mapView || (this._mapView = { zoom: 1, ox: 0, oy: 0 });
+    view.ox += dx; view.oy += dy;
+    this._renderMap();
+  }
+
+  _resetMapView() {
+    this._mapView = { zoom: 1, ox: 0, oy: 0 };
+    this._selectedZone = null;
+    this._renderMap();
   }
 
   _zones() {
@@ -763,6 +1012,13 @@ export class UI {
     this._updateQuestTracker(game);
     // minimap
     this._drawMinimap(game);
+    // live re-render of the big map while its panel is open (dynamic map)
+    // throttled so innerHTML does not churn every frame
+    const now = performance.now();
+    if (this.currentPanel === 'map' && now - (this._mapRenderT || 0) > 120) {
+      this._mapRenderT = now;
+      this._renderMap();
+    }
   }
 
   _updateQuestTracker(game) {
@@ -832,9 +1088,16 @@ export class UI {
     const p = game.activeVehicle.driving ? game.activeVehicle : game.player;
     const x = W/2 + (p.x / 100) * (W * 0.40);
     const y = H/2 + (p.z / 100) * (H * 0.40);
+    // direction wedge
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI - (p.yaw ?? 0));
+    ctx.fillStyle = '#ffcc44';
+    ctx.beginPath(); ctx.moveTo(0, -8.5); ctx.lineTo(4.5, 3.5); ctx.lineTo(0, 1.2); ctx.lineTo(-4.5, 3.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
     ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = '#ffcc44'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#ffcc44'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI*2); ctx.stroke();
   }
 
   // ===================== state updates from game =====================

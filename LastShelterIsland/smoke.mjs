@@ -561,6 +561,117 @@ storyLoaded.load('slot0');
 check('v3.1 e2e: save persists story chapter', storyLoaded.story.chapter === game.story.chapter && typeof storyLoaded.story.discovered.size === 'number');
 check('v3.1 e2e: save persists plane state', storyLoaded.story.plane.activated === true);
 
+
+// ============================================================
+//  V3.5: camera / view-mode / flashlight / map / settings
+// ============================================================
+console.log('\n--- V3.5: Camera / View / Flashlight / Map / Settings ---');
+const v3 = new Game(gameRoot, document.getElementById('ui-root'), { renderer: new FakeRenderer() });
+v3.introPhase = 'done';
+v3.ui.hideIntro();
+v3._showMainMenu();
+
+// --- T (isolated render test): full camera save/restore ---
+const camBefore = { pos: v3.camera.position.clone(), quat: v3.camera.quaternion.clone(), fov: v3.camera.fov, near: v3.camera.near, far: v3.camera.far, aspect: v3.camera.aspect };
+v3._toggleRenderTest();
+const savedState = v3._savedCameraState;
+check('V3.5: T entry saves full camera state', !!savedState && !!savedState.position && !!savedState.quaternion && savedState.fov != null && savedState.near != null && savedState.far != null && savedState.aspect != null);
+check('V3.5: T entry moves camera to isolated test pose', v3.camera.position.y < 12 && v3.camera.position.z > 10);
+v3._toggleRenderTest();
+check('V3.5: T exit restores position', v3.camera.position.distanceTo(camBefore.pos) < 0.01);
+check('V3.5: T exit restores quaternion', v3.camera.quaternion.angleTo(camBefore.quat) < 0.01);
+check('V3.5: T exit restores FOV/near/far/aspect', v3.camera.fov === camBefore.fov && v3.camera.near === camBefore.near && v3.camera.far === camBefore.far && v3.camera.aspect === camBefore.aspect);
+
+// --- R (full game scene): fixed camera is safe + visible ---
+v3._toggleRenderTest();                    // on -> isolated scene
+v3._diagnosticGameScene = true;             // R -> game scene
+v3._updateDiagnosticCamera();
+check('V3.5: R camera is high above the island', v3.camera.position.y >= 70);
+try { v3.render(); check('V3.5: R render path runs', true); } catch (e) { check('V3.5: R render path (' + e.message + ')', false); }
+v3._toggleRenderTest();                     // back to game
+check('V3.5: R exit restores camera', v3.camera.position.distanceTo(camBefore.pos) < 0.1);
+
+// --- First/Third person toggle ---
+check('V3.5: starts in third person', v3.viewMode === 'third' && v3.player.viewMode === 'third');
+v3.setViewMode('first');
+check('V3.5: first-person view mode set', v3.viewMode === 'first' && v3.player.isFirstPerson === true);
+check('V3.5: first-person hides rig', v3.player.mesh.visible === false);
+check('V3.5: first-person weapon on camera', !!v3.player._weaponMesh && v3.player._weaponMesh.parent === v3.camera);
+try { v3.player.updateCameraFirstPerson(0.016, v3.camera, v3.world); check('V3.5: first-person camera update runs', true); } catch (e) { check('V3.5: first-person camera (' + e.message + ')', false); }
+check('V3.5: first-person camera at eye height', Math.abs(v3.camera.position.y - (v3.player.pos.y + 0.04)) < 0.2);
+v3.setViewMode('third');
+check('V3.5: third-person restored', v3.player.mesh.visible === true && v3.player.isFirstPerson === false && v3.player._weaponMesh && v3.player._weaponMesh.parent === v3.player.rig.joints.weaponHolder);
+
+// --- mouse-look Y-axis inversion (real pointer-lock flow) ---
+const canvas = v3.renderer.domElement;
+Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => canvas });
+v3.state = 'playing'; v3.paused = false; v3.viewMode = 'third'; v3.player.setViewMode?.('third');
+v3.player.pitch = 0.5; v3.invertY = false;
+v3.input.mouse.dy = -6;   // mouse up
+v3.update(0.016);
+check('V3.5: mouse up looks up (correct Y)', v3.player.pitch < 0.5 && v3.player.pitch > 0.2);
+v3.player.pitch = 0.5; v3.invertY = true;
+v3.input.mouse.dy = -6;
+v3.update(0.016);
+check('V3.5: invertY setting flips direction', v3.player.pitch > 0.5);
+v3.invertY = false;
+
+// --- Settings persistence ---
+v3.setSensitivity(1.4);
+check('V3.5: sensitivity persisted', localStorage.getItem('ls_sensitivity') === '1.4');
+v3.setInvertY(true);
+check('V3.5: invertY persisted', localStorage.getItem('ls_invert_y') === '1');
+v3.setInvertY(false);
+
+// --- Real flashlight (SpotLight, settings range/intensity) ---
+check('V3.5: flashlight starts off', !v3.player._flashlight);
+v3.toggleFlashlight();
+check('V3.5: flashlight on -> SpotLight', !!v3.player._flashlight && !!v3.player._flashlight.isSpotLight);
+check('V3.5: flashlight uses settings range/intensity', v3.player._flashlight.distance === v3.flashlightRange && v3.player._flashlight.intensity === v3.flashlightIntensity);
+v3.setFlashlightRange(45);
+check('V3.5: range slider updates live light', v3.player._flashlight.distance === 45);
+check('V3.5: range persisted', localStorage.getItem('ls_flash_range') === '45');
+v3.setFlashlightIntensity(120);
+check('V3.5: intensity slider updates live light', v3.player._flashlight.intensity === 120);
+check('V3.5: intensity persisted', localStorage.getItem('ls_flash_intensity') === '120');
+v3.setFlashlightRange(30); v3.setFlashlightIntensity(55);
+v3._updateFlashlight();
+check('V3.5: flashlight follows camera look', v3.player._flashlightTarget && v3.player._flashlightTarget.position.distanceTo(v3.camera.position) > 5);
+v3.toggleFlashlight();
+check('V3.5: flashlight off removes light', !v3.player._flashlight);
+
+// --- Map: render, info, click, missions ---
+const bigMap = v3.ui.el_map.querySelector('#big-map');
+const minimap = v3.ui.minimap;
+const fakeCtx = new Proxy({}, { get: (t, p) => { if (p === 'canvas') return bigMap; return () => {}; } });
+if (bigMap) bigMap.getContext = () => fakeCtx;
+if (minimap) minimap.getContext = () => fakeCtx;
+try { v3.ui._renderMap(); check('V3.5: big map renders (fake ctx)', true); } catch (e) { check('V3.5: big map renders (' + e.message + ')', false); }
+try { v3.ui._drawMinimap(v3); check('V3.5: minimap renders (fake ctx)', true); } catch (e) { check('V3.5: minimap renders (' + e.message + ')', false); }
+check('V3.5: info card shows island summary', !!v3.ui.el_map.querySelector('#map-zone-info').innerHTML.includes('Raven Island'));
+check('V3.5: missions list rendered', (v3.ui.el_map.querySelector('#map-missions')?.innerHTML || '').length > 0);
+// discover the shelter zone and click its position
+v3.story.discovered.add('shelter');
+try { v3.ui._renderMap(); } catch (e) {}
+const shelterMeta = v3.ui.el_map ? (v3.story.ZONE_META.find(z => z.id === 'shelter')) : null;
+if (shelterMeta && v3.ui._mapScreen) {
+  const mx = v3.ui._mapScreen.toX(shelterMeta.cx), my = v3.ui._mapScreen.toY(shelterMeta.cz);
+  v3.ui._mapClickAt(mx, my);
+  check('V3.5: map click selects shelter zone', v3.ui._selectedZone === 'shelter');
+  check('V3.5: info card shows shelter details', v3.ui.el_map.querySelector('#map-zone-info').innerHTML.includes(shelterMeta.name));
+} else { check('V3.5: map click selects shelter zone', false); }
+// unexplored zone must not be clickable
+const cityMeta = v3.story.ZONE_META.find(z => z.id === 'city');
+if (cityMeta && v3.ui._mapScreen && !v3.story.discovered.has('city')) {
+  const mx = v3.ui._mapScreen.toX(cityMeta.cx), my = v3.ui._mapScreen.toY(cityMeta.cz);
+  v3.ui._mapClickAt(mx, my);
+  check('V3.5: unexplored zone is not selectable', v3.ui._selectedZone === null);
+} else { check('V3.5: unexplored zone is not selectable', false); }
+// view state: wheel-zoom logic exists and is idempotent
+v3.ui._resetMapView();
+check('V3.5: map view resets', v3.ui._mapView.zoom === 1 && v3.ui._mapView.ox === 0 && v3.ui._mapView.oy === 0);
+
+console.log('\n');
 console.log('\n========================================');
 console.log(`RESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

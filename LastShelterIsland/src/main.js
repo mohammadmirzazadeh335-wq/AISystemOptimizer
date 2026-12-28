@@ -54,6 +54,20 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 500);
     this.camera.position.set(0, 40, 60);
     this.camera.lookAt(0, 0, 0);
+    this.scene.add(this.camera); // camera-attached objects (first-person weapon) render
+    // --- persisted view/mouse/flashlight settings (safe-load) ---
+    this.sensitivity = 0.9;
+    this.invertY = false;
+    this.viewMode = 'third';
+    this.flashlightRange = 30;
+    this.flashlightIntensity = 55;
+    try { this.sensitivity = clamp(parseFloat(localStorage.getItem('ls_sensitivity')) || 0.9, 0.2, 2.0); } catch (e) {}
+    try { this.invertY = localStorage.getItem('ls_invert_y') === '1'; } catch (e) {}
+    try { this.viewMode = localStorage.getItem('ls_view_mode') === 'first' ? 'first' : 'third'; } catch (e) {}
+    try { this.flashlightRange = clamp(parseFloat(localStorage.getItem('ls_flash_range')) || 30, 8, 55); } catch (e) {}
+    try { this.flashlightIntensity = clamp(parseFloat(localStorage.getItem('ls_flash_intensity')) || 55, 5, 160); } catch (e) {}
+    try { this.quality = ['low', 'medium', 'high'].includes(localStorage.getItem('ls_quality')) ? localStorage.getItem('ls_quality') : 'high'; } catch (e) { this.quality = 'high'; }
+    this._chasePitch = 0;
 
     // systems
     this.world = new World(this.scene, this.renderer);
@@ -67,6 +81,9 @@ export class Game {
     // player at shelter
     this.player = new Player(this.scene, this);
     this.player.pos.set(0, terrainHeight(0, 0) + CONFIG.player.eyeHeight, 0);
+    // apply the persisted view mode immediately (before any frame)
+    if (this.viewMode === 'first') this.player.setViewMode('first');
+    this.player.mesh.visible = this.viewMode !== 'first';
     this.companions = new CompanionManager(this.scene, this);
     this.zombies = new ZombieManager(this.scene, this, ZombieManager.generateSpawns(ZONES));
     // van in garage + pickup truck at the industrial yard
@@ -86,6 +103,9 @@ export class Game {
     this._engineMoanT = 0;
     this._genHumT = 0;
     this.story = new Story(this);
+
+    // apply persisted quality preset after systems exist
+    this.setQuality?.(this.quality || 'high');
 
     // UI
     this.ui = new UI(this, document.getElementById('ui-root'));
@@ -321,11 +341,17 @@ export class Game {
       // aim state (held right mouse button)
       this._aiming = !!this.input.aim && !(this._driveTarget?.driving);
 
-      // mouse look
-      if (document.pointerLockElement && !(this._driveTarget?.driving)) {
+      // mouse look — correct Y axis: mouse up → camera looks up, mouse down → looks down
+      if (document.pointerLockElement) {
         const sens = (this.sensitivity ?? 0.9) * (this._aiming ? 0.45 : 1);
-        this.player.yaw -= this.input.mouse.dx * 0.0022 * sens;
-        this.player.pitch = clamp(this.player.pitch - this.input.mouse.dy * 0.0016 * sens, -0.9, 0.95);
+        const invertMul = this.invertY ? -1 : 1; // Settings: Invert Y
+        if (this._driveTarget?.driving) {
+          // driving: mouse dy raises/lowers the chase camera (same semantics)
+          this._chasePitch = clamp(this._chasePitch + this.input.mouse.dy * 0.0022 * sens * invertMul, -0.75, 0.9);
+        } else {
+          this.player.yaw -= this.input.mouse.dx * 0.0022 * sens;
+          this.player.pitch = clamp(this.player.pitch + this.input.mouse.dy * 0.0016 * sens * invertMul, -0.9, 0.95);
+        }
       }
 
       // aim: narrow the FOV while holding RMB
@@ -340,6 +366,7 @@ export class Game {
 
       // handle interactions
       if (this.input.toggleVehicle) this.ui.togglePanel('vehicle');
+      if (this.input.toggleView) this._toggleViewMode();
       if (this.input.toggleFlashlight) {
         if (this.activeVehicle.driving) this.activeVehicle.toggleLights?.();
         else this.toggleFlashlight();
@@ -360,7 +387,7 @@ export class Game {
         const behind = new THREE.Vector3(0, 0, 1);
         const yaw = driveTarget.yaw;
         const camDist = this._chaseDist ?? 8.5;
-        const camH = this._chaseH ?? 4.6;
+        const camH = (this._chaseH ?? 4.6) + Math.sin(this._chasePitch ?? 0) * 5.5;
         const desired = new THREE.Vector3(
           driveTarget.x - Math.sin(yaw) * camDist,
           terrainHeight(driveTarget.x, driveTarget.z) + camH,
@@ -374,10 +401,15 @@ export class Game {
         this.camera.position.copy(this._chasePos);
         this.camera.lookAt(driveTarget.x, terrainHeight(driveTarget.x, driveTarget.z) + 1.6, driveTarget.z);
       } else {
-        this.player.mesh.visible = true;
+        this.player.mesh.visible = this.viewMode !== 'first';
         for (const c of this.companions.companions) { if (c.mesh) c.mesh.visible = true; }
         this.player.update(dt, this.input, this.world, this);
-        this.player.updateCamera(dt, this.camera, this.world);
+        if (this.viewMode === 'first') {
+          this.player.mesh.visible = false;
+          this.player.updateCameraFirstPerson(dt, this.camera, this.world);
+        } else {
+          this.player.updateCamera(dt, this.camera, this.world);
+        }
         this.companions.update(dt);
       }
       this.zombies.update(dt);
@@ -676,9 +708,17 @@ export class Game {
   }
 
   _updateDiagnosticCamera() {
-    // fixed, fully-known diagnostic camera view — in front of the cube
-    this.camera.position.set(0, 8.5, 16);
-    this.camera.lookAt(0, 2.0, 0);
+    // fixed, fully-known diagnostic view.
+    // T (isolated test scene): close-up known cube in an empty sky-blue scene.
+    // R (full game scene): a high over-island pose — always above all terrain,
+    // buildings, city and props, so it cannot be under ground or behind geometry.
+    if (this._diagnosticGameScene) {
+      this.camera.position.set(0, 100, 105);
+      this.camera.lookAt(0, 0, -4);
+    } else {
+      this.camera.position.set(0, 8.5, 16);
+      this.camera.lookAt(0, 2.0, 0);
+    }
   }
 
   _restoreDiagnosticCamera() {
@@ -1260,17 +1300,35 @@ export class Game {
 
   get activeVehicle() { return this._driveTarget || this.van; }
 
+  // ---------- view mode (First-person / Third-person) ----------
+  _toggleViewMode() {
+    const next = this.viewMode === 'first' ? 'third' : 'first';
+    this.setViewMode(next);
+  }
+
+  setViewMode(mode) {
+    const m = mode === 'first' ? 'first' : 'third';
+    this.viewMode = m;
+    try { this.player.setViewMode(m); } catch (e) {}
+    this.player.mesh.visible = m !== 'first' && !((this._driveTarget || this.van)?.driving);
+    this.showToast?.(m === 'first' ? 'First-person view (H)' : 'Third-person view (H)', 'info');
+    try { localStorage.setItem('ls_view_mode', m); } catch (e) {}
+  }
+
+  // ---------- flashlight (real SpotLight, camera-attached) ----------
   toggleFlashlight() {
     this.player.flashlightOn = !this.player.flashlightOn;
     if (this.player.flashlightOn && !this.player._flashlight) {
-      const light = new THREE.SpotLight(0xffe6a0, 2.2, 26, 0.55, 0.6, 1.4);
+      const range = this.flashlightRange ?? 30;
+      const intensity = this.flashlightIntensity ?? 55;
+      const light = new THREE.SpotLight(0xffe6a0, intensity, range, 0.52, 0.45, 1.35);
       light.castShadow = false;
       const target = new THREE.Object3D();
       this.scene.add(target);
       light.target = target;
+      this.scene.add(light); // positions updated per-frame (follows the camera)
       this.player._flashlight = light;
       this.player._flashlightTarget = target;
-      this.scene.add(light); // attach at scene root; positions updated per-frame
       this.showToast('Flashlight on', 'info');
     } else if (!this.player.flashlightOn && this.player._flashlight) {
       try { this.scene.remove(this.player._flashlight); } catch (e) {}
@@ -1279,6 +1337,18 @@ export class Game {
       this.player._flashlightTarget = null;
       this.showToast('Flashlight off', 'info');
     }
+  }
+
+  setFlashlightRange(v) {
+    this.flashlightRange = clamp(parseFloat(v) || 30, 8, 55);
+    try { localStorage.setItem('ls_flash_range', String(this.flashlightRange)); } catch (e) {}
+    if (this.player?._flashlight) this.player._flashlight.distance = this.flashlightRange;
+  }
+
+  setFlashlightIntensity(v) {
+    this.flashlightIntensity = clamp(parseFloat(v) || 55, 5, 160);
+    try { localStorage.setItem('ls_flash_intensity', String(this.flashlightIntensity)); } catch (e) {}
+    if (this.player?._flashlight) this.player._flashlight.intensity = this.flashlightIntensity;
   }
 
   _updateInteriors(dt) {
@@ -1304,6 +1374,10 @@ export class Game {
     light.position.copy(this.camera.position);
     target.position.copy(this.camera.position).addScaledVector(dir, 12);
   }
+
+  setSensitivity(v) { this.sensitivity = clamp(parseFloat(v) || 0.9, 0.2, 2.0); try { localStorage.setItem('ls_sensitivity', String(this.sensitivity)); } catch (e) {} }
+
+  setInvertY(on) { this.invertY = !!on; try { localStorage.setItem('ls_invert_y', this.invertY ? '1' : '0'); } catch (e) {} }
 
   toggleDrive() {
     const dt = this._driveTarget || this.van;
