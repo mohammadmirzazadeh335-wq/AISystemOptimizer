@@ -177,6 +177,46 @@ with `git diff`). Prototype `npm test` 159 passed, 0 failed, 3 skipped (PowerShe
 has them, then run `qml-smoke/setup.sh` (it reports anything still missing) and `qml-smoke/run.sh`.
 No package was installed on the Windows laptop, Hyper-V was not touched, and no VM was created.
 
+## Dev environment and cleanup safety (this round, no install, no download)
+
+**Missing libraries and why.** `libGL.so.1`, `libEGL.so.1`, `libxkbcommon.so.0`, and `libdbus-1.so.3`
+are absent. Checked: `/usr/lib` and `/lib` scan (none of these, only unrelated libs); `dpkg-query`
+(no mesa, GL, EGL, xkbcommon, or dbus packages; only `libglib2.0-0` matches a name search); no
+`/var/cache/apt/archives` `.deb` files; `/opt` holds only yarn; no docker, podman, distrobox, flatpak,
+conda, nix, or guix; no PyPI wheel that ships these libraries (metadata checked earlier). `apt` cannot
+reach the Debian mirrors from this sandbox, so they cannot be installed here.
+
+**Existing environment:** none on this host provides them. Two unexplained files in `/tmp`
+(`libEGL.so`, `libGLESv2.so`, SONAMEs without `.so.1`) match nothing under `/tmp/chromium` and were
+not used. The pip cache holds the PySide6 wheel used here (84.6 MB) and, from earlier Stage 2 work,
+a 54.8 MB Playwright wheel.
+
+**To run the five skipped offscreen tests** on a machine that has the libraries (Debian/Ubuntu:
+`libgl1 libegl1 libxkbcommon0 libdbus-1-3`; Fedora: `mesa-libGL mesa-libEGL libxkbcommon dbus-libs`):
+`cd banana-native/qml-smoke && ./setup.sh && ./run.sh`. The offscreen tests report pass or fail, not skip.
+
+**Cleanup protections (done, tested):**
+- `banana-native/Makefile`: `make clean` now refuses any `BUILD` that is not a plain directory name
+  (`.`, `..`, `/`, paths with `/`, empty). Before, `make clean BUILD=.` would have run `rm -rf .`.
+- New `make check-clean` (`tests/clean_safety.sh`): runs in a temporary copy. Refused values remove
+  nothing; a normal clean keeps a venv, an ISO, user data, and a config file outside the tree.
+  Mutation check: the old unguarded clean fails the test.
+- `banana-os/vm/host/get-bazzite-iso.ps1`: an existing ISO whose hash does not match is now
+  **moved aside** to `<name>.not-verified-<timestamp>.bak`, not deleted. The `.part` file is still
+  deleted only after a hash mismatch. `tests/bazziteDownload.test.js` asserts that the ISO path is
+  never deleted.
+- The venv was already outside `build/` (`qml-smoke/.venv`), so `make clean` does not touch it.
+  The earlier loss of the venv (see Stage 3.1b above) was the reason for the move.
+- The VM scripts never overwrite an existing disk or VM (`create-vm.sh` creates the disk only when
+  it is missing; `create-vm.ps1` refuses an existing VM name).
+
+**Results after this round:** `make test` 89 passed; `make check-clean` 15 checks passed; `npm test`
+160 passed, 0 failed, 3 skipped (PowerShell not installed); `qml-smoke/run.sh`: 12 runtime tests
+passed, 5 offscreen skipped (`libGL.so.1`).
+
+**Still not verified:** QtQuick layout, clicks, screenshots (skipped); any VM boot; Plasma Wayland;
+GPU acceleration; Bazzite. Stage 3.1 stays PARTIAL.
+
 ## Next step once the blocker is resolved
 
 Run `vm/host/create-vm.sh --run --iso=...` on a KVM host, boot, install Bazzite KDE

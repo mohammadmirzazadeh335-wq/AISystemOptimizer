@@ -160,8 +160,12 @@ if (Test-Path -LiteralPath $IsoPath) {
         Write-Host "Already present and VERIFIED: $IsoPath"
         exit 0
     }
-    Write-Host 'A file with this name exists but its hash does not match. It will be replaced.'
-    Remove-Item -LiteralPath $IsoPath -Force
+    # Never delete: the file may be a download the owner wants to keep. Move it aside with a
+    # timestamp so the new download can take its name without losing anything.
+    $aside = "$IsoPath.not-verified-$(Get-Date -Format yyyyMMddHHmmss).bak"
+    Write-Host 'A file with this name exists but its hash does not match.'
+    Write-Host "It is MOVED (not deleted) to: $aside"
+    Move-Item -LiteralPath $IsoPath -Destination $aside
 }
 
 # 3. Download to .part, verify, then move into place.

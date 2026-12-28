@@ -61,12 +61,18 @@ test('bazzite download: hash comparison is exact (lower-cased SHA-256, 64 hex di
   assert.match(code, /Get-FileHash -LiteralPath \$PartPath -Algorithm SHA256/);
 });
 
-test('bazzite download: deletes only the .part file or a same-name ISO with a wrong hash', () => {
+test('bazzite download: deletes only the .part file, never an ISO', () => {
   const removes = [...code.matchAll(/Remove-Item -LiteralPath (\$\w+)/g)].map((m) => m[1]);
   assert.ok(removes.length > 0);
   for (const r of removes) {
-    assert.ok(['$PartPath', '$IsoPath'].includes(r), `unexpected delete target ${r}`);
+    assert.equal(r, '$PartPath', `unexpected delete target ${r}`);
   }
+});
+
+test('bazzite download: a same-name ISO with a wrong hash is moved aside, not deleted', () => {
+  assert.match(code, /Move-Item -LiteralPath \$IsoPath -Destination \$aside/);
+  assert.match(code, /MOVED \(not deleted\)/);
+  assert.ok(!/Remove-Item -LiteralPath \$IsoPath/.test(code), 'the ISO path must never be deleted');
 });
 
 test('bazzite download: default destination is inside vm/state', () => {

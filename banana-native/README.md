@@ -58,4 +58,15 @@ before committing a change to them.
 - Hardware detection is Linux-only (sysfs and procfs). Windows is not a target for this core.
 - The rules describe what was detected. They do not prove that a driver works. Driver and GPU
   results need real-machine tests (`docs/HARDWARE_COMPATIBILITY.md`).
-- There is no Qt, QML, or window code yet. That is Stage 3.1b or later, after approval.
+- The core has no Qt, QML, or window code. The QML smoke tests live in `qml-smoke/` and are
+  separate from this core (see `qml-smoke/README.md`). Nothing here shows a desktop session.
+
+## Cleaning
+
+- `make clean` removes `build/` only. `BUILD` must be a plain directory name; `make clean BUILD=.`
+  or `BUILD=/some/path` is refused with exit 2 and removes nothing.
+- `make check-clean` runs `tests/clean_safety.sh` in a temporary copy. It checks that the refused
+  values remove nothing, and that a venv, an ISO, user data, and a file outside the tree survive a
+  normal clean. Mutation check: the old unguarded `rm -rf $(BUILD)` fails it.
+- The QML venv lives in `qml-smoke/.venv`, outside `build/`. Do not put venvs, ISOs, or user data
+  under `build/`.

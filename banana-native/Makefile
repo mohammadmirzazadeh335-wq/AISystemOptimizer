@@ -2,7 +2,8 @@
 #
 #   make test      build the library and tests, then run the tests
 #   make report    build banana-hwreport
-#   make clean
+#   make clean        remove build/ only (refuses unsafe BUILD values)
+#   make check-clean  prove make clean keeps venvs, ISOs, user files and config
 
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror
@@ -23,7 +24,7 @@ TOOL_BIN  := $(BUILD)/banana-hwreport
 # Test code finds the committed fixture trees through this path.
 TEST_DEFS := -DBANANA_FIXTURE_DIR='"$(ROOT)/tests/fixtures"' -DBANANA_GOLDEN_DIR='"$(ROOT)/tests/golden"'
 
-.PHONY: all test report clean
+.PHONY: all test report clean check-clean
 
 all: $(LIB) $(TOOL_BIN)
 
@@ -53,5 +54,13 @@ $(TEST_BIN): $(TEST_OBJS) $(LIB)
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
+# Only the build output directory is removed, and only when BUILD is a single plain directory
+# name (letters, digits, '_' or '-') with no slash, dot, or empty value. Anything else, such as
+# `make clean BUILD=.` or `BUILD=/home/user`, is refused. Venvs, ISOs and user data never live in
+# this tree's build output, and tests/clean_safety.sh checks that they survive `make clean`.
 clean:
-	rm -rf $(BUILD)
+	@case '$(BUILD)' in ''|*[!A-Za-z0-9_-]*) echo "make clean: refusing BUILD='$(BUILD)' (must be a plain directory name)" >&2; exit 2;; esac
+	rm -rf -- '$(BUILD)'
+
+check-clean:
+	sh tests/clean_safety.sh
