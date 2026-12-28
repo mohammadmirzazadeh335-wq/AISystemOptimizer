@@ -1,4 +1,4 @@
-# Banana OS – Stage 2 status (after Stage 2.7)
+# Banana OS – Stage 2 status (after Stage 2.7, updated for Stage 3.0.1)
 
 The full audit is in `docs/STAGE2_FINAL_REPORT.md`; the plan is in `docs/ROADMAP.md`.
 
@@ -10,7 +10,7 @@ Honest record of what Stage 2 delivers. Status values:
 
 ```bash
 cd banana-os
-npm test                 # unit tests (node --test): 85 tests
+npm test                 # unit tests (node --test): 116 tests
 npm start                # http://localhost:8080  (HOST=0.0.0.0, PORT=8080)
 npm run test:browser     # optional browser checks (needs puppeteer-core and CHROME_PATH)
 ```
@@ -87,6 +87,7 @@ Requirements: Node 18.15 or newer. No npm dependencies for the app itself.
 
 ## Tests
 
-- `npm test`: 85 unit tests (file service, file stat, system sampler, games, minesweeper, chess, solitaire, connect four, calculator, backend apps).
+- `npm test`: 116 unit tests (file service, file stat, system sampler, games, minesweeper, chess, solitaire, connect four, calculator, backend apps, game library, security).
+- `npm run test:security-browser`: 13 browser checks: a real cross-site page cannot change files; the legitimate UI can create, rename and delete; a stale session is refused with a visible reason.
 - `npm run test:game-center`: Game Center browser checks (20 checks, 0 errors).
 - `npm run test:browser`: optional browser suite (Minesweeper, File Manager drag & drop, backend-off handling, responsive bounds at six sizes). Last run: 19 checks passed, 0 page or console errors. Note: the process exit code was non-zero in the last run even though all checks passed; not yet diagnosed.

@@ -48,7 +48,7 @@ Stage numbers refer to `ROADMAP.md`.
 | **Store** (install and uninstall built-in apps; external software listed) | Replace | Store as a view over Flathub and Flatpak state (Discover is the KDE alternative) | 3.4 | Real install state; no fake catalogue | Discover is the Keep option; decide in Stage 3.4. |
 | **Settings: appearance and personalisation** (themes, dock, wallpapers) | Replace | Banana settings KCM pages over the settings service | 3.3 | Themes, dock position, wallpaper, motion | Custom themes need a format decision. |
 | **Backend terminal and launcher endpoints** | Retire | Not needed; use the desktop and Konsole | 3.3 | — | — |
-| **Backend file API** (`/api/fs/*`) | Retire | KIO and portals | 3.3 | Sandbox rules kept as tests | Security issues in §10.1 of ARCHITECTURE. |
+| **Backend file API** (`/api/fs/*`) | Retire | KIO and portals | 3.3 | Sandbox rules kept as tests | Security issues fixed in Stage 3.0.1 (ARCHITECTURE §10); residual risks in §10.4. |
 | **Backend system metrics** (`/api/system`) | Replace | Hardware monitoring service over D-Bus | 3.3 | Real values, N/A rule | Source list in ARCHITECTURE §4.1 (9). |
 
 ## 4. What is kept as web

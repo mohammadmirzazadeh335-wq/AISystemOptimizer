@@ -489,10 +489,21 @@ export const app = {
       renderSelectionOnly();
     }
 
+    /** Enables the toolbar buttons that depend on the selection. Called on every selection change. */
+    function updateToolbarState() {
+      const sel = selectedEntries().length;
+      $('#fm-rename').disabled = sel !== 1;
+      $('#fm-cut').disabled = !sel;
+      $('#fm-copy').disabled = !sel;
+      $('#fm-delete').disabled = !sel;
+      $('#fm-paste').disabled = !clipboard.paths.length || !st.path;
+    }
+
     function renderSelectionOnly() {
       body.querySelectorAll('[data-path]').forEach((el) => {
         el.classList.toggle('sel', st.selected.has(el.dataset.path));
       });
+      updateToolbarState();
       const pv = body.querySelector('#fm-preview');
       if (pv) renderPreview(pv);
       renderStatus();
@@ -626,12 +637,7 @@ export const app = {
       $('#fm-preview').checked = st.preview;
       $('#fm-view-list').classList.toggle('on', st.view === 'list');
       $('#fm-view-grid').classList.toggle('on', st.view === 'grid');
-      const sel = selectedEntries().length;
-      $('#fm-rename').disabled = sel !== 1;
-      $('#fm-cut').disabled = !sel;
-      $('#fm-copy').disabled = !sel;
-      $('#fm-delete').disabled = !sel;
-      $('#fm-paste').disabled = !clipboard.paths.length || !st.path;
+      updateToolbarState();
       renderContent();
       renderStatus();
     }

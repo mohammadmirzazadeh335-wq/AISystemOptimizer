@@ -5,15 +5,24 @@ import { bus } from './bus.js';
 
 const TIMEOUT_MS = 6000;
 
+/** Per-session token written into the page by the server. Only this page can read it. */
+const SESSION_TOKEN = typeof document !== 'undefined'
+  ? document.querySelector('meta[name="banana-session"]')?.getAttribute('content') || ''
+  : '';
+
 export const status = { online: false, version: null, checkedAt: null };
 
 async function request(method, path, body) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  // Changes must carry the session token; reads do not need it.
+  if (method === 'POST') headers['X-Banana-Session'] = SESSION_TOKEN;
   try {
     const res = await fetch(path, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body ? JSON.stringify(body) : undefined,
       signal: ctrl.signal,
       cache: 'no-store',
@@ -23,7 +32,7 @@ async function request(method, path, body) {
     if (!res.ok) {
       const err = new Error(data?.error || `HTTP ${res.status}`);
       err.status = res.status;
-      err.status = res.status;
+      err.code = data?.code || null;
       throw err;
     }
     return data;

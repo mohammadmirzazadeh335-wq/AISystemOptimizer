@@ -94,7 +94,8 @@ No hardware claim (GPU, battery, Bluetooth, Wi-Fi, brightness, temperature, game
 
 | Command | Scope | Status |
 |---|---|---|
-| `npm test` (in `banana-os/`) | Legacy prototype unit tests (85) | **Existing, passing** |
+| `npm test` (in `banana-os/`) | Legacy prototype unit tests (116, including the security tests) | **Existing, passing** |
+| `npm run test:security-browser` | Legacy prototype security browser checks (needs Chrome and puppeteer-core) | **Existing** |
 | `npm run test:game-center` | Legacy prototype Game Center browser checks (needs Chrome and puppeteer-core) | **Existing** |
 | `npm run test:browser` | Legacy prototype browser smoke suite | **Existing** |
 | `cmake -B build -G Ninja && cmake --build build` | Native build | **Planned (Stage 3.1)** |

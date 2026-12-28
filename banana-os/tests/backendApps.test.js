@@ -9,6 +9,7 @@ import { createFsService } from '../server/lib/fsService.js';
 import { createTerminal, tokenize } from '../server/lib/terminal.js';
 import { createLauncher, findExecutable, validateUrl } from '../server/lib/launchers.js';
 import { createServer } from '../server/index.js';
+import { createGuard } from '../server/lib/security.js';
 
 function sandbox() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'banana-app-'));
@@ -132,13 +133,19 @@ test('HTTP: media streaming supports Range requests for seeking', async () => {
 
 test('HTTP: terminal endpoint runs a command and returns lines', async () => {
   const { root, svc, cleanup } = sandbox();
-  const server = createServer({ fsService: svc, terminal: createTerminal({ fsService: svc, homeDir: () => root }) });
+  const guard = createGuard({ token: 'test-session-token' });
+  const server = createServer({ fsService: svc, guard, terminal: createTerminal({ fsService: svc, homeDir: () => root }) });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
+  const authorised = {
+    'Content-Type': 'application/json',
+    Origin: `http://127.0.0.1:${port}`,
+    'X-Banana-Session': 'test-session-token',
+  };
   try {
     const res = await fetch(`http://127.0.0.1:${port}/api/terminal`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authorised,
       body: JSON.stringify({ line: 'ls', cwd: root }),
     });
     const body = await res.json();
@@ -146,7 +153,7 @@ test('HTTP: terminal endpoint runs a command and returns lines', async () => {
     assert.ok(body.lines.includes('notes.txt'));
     const bad = await fetch(`http://127.0.0.1:${port}/api/terminal`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authorised,
       body: JSON.stringify({ line: 'cat ../../etc/passwd', cwd: root }),
     });
     assert.ok(bad.status >= 400);

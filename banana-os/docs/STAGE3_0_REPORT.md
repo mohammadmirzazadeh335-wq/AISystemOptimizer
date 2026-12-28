@@ -50,7 +50,9 @@ Status: **complete, awaiting owner approval.** Stage 3.1 has not started.
 | Host changes | None. No software was installed on the physical host. A temporary probe file was created inside the sandbox home and removed. |
 | Stage 3.1 started | **No.** |
 
-## 5. Security finding (open, critical)
+## 5. Security finding (critical; fixed in Stage 3.0.1)
+
+> **Update:** fixed in Stage 3.0.1 (commit after `1d52eb8`). The text below describes the state at Stage 3.0 and is kept for the record.
 
 During the audit, a cross-origin `POST` with `Content-Type: text/plain` and `Origin: https://evil.example` created and then deleted a folder in the sandbox home. The API has no origin check and no content-type check, and the server binds to `0.0.0.0` by default. The prototype is not shipped, but while it runs, any web page the user visits can change files in the home folder. The fix is specified in `ARCHITECTURE.md` §10.1 and is listed as an immediate item in the roadmap. **It was not applied in this stage** because the stage is architecture only; the owner should confirm the fix.
 
@@ -75,7 +77,7 @@ During the audit, a cross-origin `POST` with `Content-Type: text/plain` and `Ori
 | Notification history is not exposed by Plasma | Medium | "Not available" state; tray remains the source |
 | GPU path not testable in the VM | High | Software rendering baseline; no hardware claims from the VM |
 | Game launching depends on Steam and Proton behaviour | High | Launch only through Steam's URI; test each game; no compatibility guarantee |
-| Prototype API abused while running | High | Fix §5; bind to localhost |
+| Prototype API abused while running | High | **Fixed in Stage 3.0.1** (bind to loopback, Origin, Content-Type and session token). Residual risks in ARCHITECTURE §10.4. |
 | Settings or game data lost after image updates | Medium | Schema versions, atomic writes, migration tests |
 | Unrelated Windows product in the same repository | Medium | Decide on splitting (Q6) |
 | Scope creep into kernel, compositor or installer | High | Out of scope by rule; acceptance criteria per stage |

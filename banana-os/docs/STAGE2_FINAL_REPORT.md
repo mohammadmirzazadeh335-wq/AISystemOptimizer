@@ -9,11 +9,23 @@ Status after Stage 2.7. This report is the audit of every Stage 2 app. Each item
 
 Verification environment: Node.js 22, headless Chromium with GPU compositing disabled. No real GPU browser and no real game runtime were available, so rendering and hardware results are headless results only.
 
+## Stage 3.0.1 update (security remediation)
+
+This report was written for Stage 2.7. Stage 3.0.1 changed the backend and one File Manager behaviour. The Stage 2 features listed below still hold, with these changes:
+
+- **Backend bind address.** The server listens on `127.0.0.1` by default. Non-local binding needs `BANANA_ALLOW_NON_LOCAL=1` and an explicit origin list. The Stage 2 claim that the File Manager works is unchanged for a local user.
+- **Request protection.** Every change (create, rename, copy, move, delete, terminal, launch) now needs an allowed Origin, `Content-Type: application/json` and the session token. The web page carries the token automatically, so normal use is unchanged. Rejected requests show a plain-language notice. Details: `ARCHITECTURE.md` §10.
+- **File Manager toolbar.** In Stage 2.7 the toolbar buttons Rename, Cut, Copy and Delete stayed disabled after a click-selection. The keyboard shortcuts and the context menu still worked, so the defect was not caught. It is fixed in Stage 3.0.1, and the UI rename and delete now pass in the browser (`tests/browser/security.mjs`, B4 and B5). Earlier "File Manager: rename and delete work" claims in this report were based on the backend tests and are now also covered in the UI.
+- **Relative paths** are refused by the file service.
+
+Stage 3.0.1 browser results: `security.mjs` 13/13, `smoke.mjs` 19/19 (0 page or console errors), `gameCenter.mjs` 20/20 (0 errors). Smoke exited with code 0 in this run; its earlier exit code 1 is still not diagnosed.
+
 ## Test results (Stage 2.7)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit tests | `npm test` | 85 / 85 pass |
+| Unit tests | `npm test` | 116 / 116 pass (85 Stage 2 tests plus 31 security tests added in Stage 3.0.1) |
+| Security browser checks | `npm run test:security-browser` | 13 / 13 pass (added in Stage 3.0.1) |
 | Browser smoke | `npm run test:browser` | 19 PASS, 0 page or console errors |
 | Game Center (browser) | `npm run test:game-center` | 20 PASS, 0 page or console errors |
 | Regression harness (apps, settings, persistence) | `/tmp/browser/stage2.mjs` (not in repo) | 21 PASS, 0 errors |

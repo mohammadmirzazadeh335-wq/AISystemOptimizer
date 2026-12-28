@@ -8,6 +8,7 @@ import { createFsService, FsError } from './lib/fsService.js';
 import { createSystemSampler } from './lib/systemSampler.js';
 import { createTerminal } from './lib/terminal.js';
 import { createLauncher, LAUNCHERS } from './lib/launchers.js';
+import { createGuard, parseList, resolveBind } from './lib/security.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, '..', 'public');
@@ -30,6 +31,7 @@ export function createServer({
   sampler = createSystemSampler(),
   terminal = createTerminal({ fsService }),
   launcher = createLauncher(),
+  guard = createGuard(),
 } = {}) {
   const sendJson = (res, status, body) => {
     const data = JSON.stringify(body);
@@ -37,6 +39,8 @@ export function createServer({
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Length': Buffer.byteLength(data),
       'Cache-Control': 'no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff',
     });
     res.end(data);
   };
@@ -158,6 +162,18 @@ export function createServer({
         res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
         return;
       }
+      if (file === path.join(PUBLIC_DIR, 'index.html')) {
+        // The session token reaches only the page this server serves itself.
+        const html = guard.injectToken(fs.readFileSync(file, 'utf8'));
+        res.writeHead(200, {
+          'Content-Type': MIME['.html'],
+          'Content-Length': Buffer.byteLength(html),
+          'Cache-Control': 'no-store',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return req.method === 'HEAD' ? res.end() : res.end(html);
+      }
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
         'Content-Length': st.size,
@@ -171,6 +187,11 @@ export function createServer({
 
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    // Every request is checked before any route or file access runs.
+    const denial = guard.check(req, req.socket.localPort);
+    if (denial) {
+      return sendJson(res, denial.status, { error: denial.message, code: denial.code });
+    }
     try {
       if (url.pathname.startsWith('/api/')) {
         await handleApi(req, res, url);
@@ -190,8 +211,24 @@ export function createServer({
 // Listen only when executed directly, so tests can import createServer.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8080);
-  const host = process.env.HOST || '0.0.0.0';
-  createServer().listen(port, host, () => {
-    console.log(`Banana OS ${VERSION} running at http://${host}:${port}`);
+  let bind;
+  try {
+    bind = resolveBind(process.env);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  const guard = createGuard({
+    extraOrigins: parseList(process.env.BANANA_ALLOWED_ORIGINS),
+    extraHosts: parseList(process.env.BANANA_ALLOWED_HOSTS),
+  });
+  createServer({ guard }).listen(port, bind.host, () => {
+    console.log(`Banana OS ${VERSION} running at http://${bind.host}:${port} (loopback only: ${!bind.remote})`);
+    if (bind.remote) {
+      console.warn(
+        'WARNING: the API is reachable from other machines. Anyone who can reach this port can read and change ' +
+          'files in the allowed roots while this process runs. Use only on a trusted network.',
+      );
+    }
   });
 }

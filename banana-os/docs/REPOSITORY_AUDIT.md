@@ -19,7 +19,7 @@ Git history: 5 Banana OS commits on top of `8ed0755` (Stage 1 → Stage 2.7). Tr
 | Scripts | `start` (`node server/index.js`), `test` (`node --test tests/*.test.js`), `test:browser` (`tests/browser/smoke.mjs`), `test:game-center` (`tests/browser/gameCenter.mjs`). |
 | Browser tests | Need `puppeteer-core` (installed with `--no-save`) and `CHROME_PATH`. Not in `package.json` dependencies. |
 | Build step | None. Plain ES modules and CSS are served directly. |
-| Unit tests | 85 tests in 11 files, all passing at `fd961bd`. |
+| Unit tests | 116 tests in 12 files, all passing after Stage 3.0.1 (85 before, plus 31 in `tests/security.test.js`). |
 | Code size | About 9.8 k lines of JavaScript, HTML and CSS in `public/` and `server/`; about 1.3 k lines of tests. |
 
 ### Server (`server/`)
@@ -53,7 +53,8 @@ Git history: 5 Banana OS commits on top of `8ed0755` (Stage 1 → Stage 2.7). Tr
 | `backendApps.test.js` | terminal commands, media, launcher behaviour | Backend apps |
 | `games.test.js`, `chess.test.js`, `connect4.test.js`, `solitaire.test.js`, `minesweeper.test.js`, `gameLibrary.test.js` | Rules, perft (chess), validation | Game logic |
 | `calculator.test.js` | Expression parser | Calculator |
-| `browser/smoke.mjs`, `browser/gameCenter.mjs` | Browser checks (optional) | UI flows |
+| `tests/security.test.js` (Stage 3.0.1) | Request guard, bind address, symlink and traversal tests in temporary directories | Backend security |
+| `browser/smoke.mjs`, `browser/gameCenter.mjs`, `browser/security.mjs` | Browser checks (optional). `security.mjs` runs a real cross-site page against the backend. | UI flows and security |
 
 ## 3. Existing Game Center (summary)
 
@@ -66,9 +67,11 @@ Implemented in `public/js/apps/gameCenter.js` with `games/library.js` (pure vali
 ## 5. Current backend architecture
 
 - One process, one HTTP server, JSON API under `/api/*`, static files from `public/`.
+- **Bind address (Stage 3.0.1):** `127.0.0.1` by default. A non-loopback `HOST` needs `BANANA_ALLOW_NON_LOCAL=1`.
+- **Request guard (Stage 3.0.1):** `server/lib/security.js` checks Host, Sec-Fetch-Site, Origin, Content-Type and a per-process session token before any route runs. The token is injected into the served `index.html` and sent by `public/js/core/api.js` on every POST. No CORS headers are sent.
 - Stateless except for the file-system roots and the cached sampler (5 s cache for `nvidia-smi`).
 - User accounts and settings are **not** on the server. They live in the browser's `localStorage`. This means settings do not persist across browsers or machines, and the server has no record of them.
-- No authentication, no TLS, no origin validation.
+- No TLS. Authentication is a per-process session token for changes only (Stage 3.0.1); reads are unauthenticated and protected by Host and same-origin checks.
 
 ## 6. Documentation inventory
 
@@ -107,17 +110,30 @@ Implemented in `public/js/apps/gameCenter.js` with `games/library.js` (pure vali
 | `launchers.js` and `terminal.js` (backend) | **Replace** with desktop-entry launching and Konsole | Stage 3.3 and 3.4 |
 | `server/index.js` HTTP and JSON API | **Do not ship.** Keep as a test harness only. | Not part of the image |
 
-## 9. Security findings in the current code
+## 9. Security findings in the current code (status after Stage 3.0.1)
 
-These are found during the audit and are **open**. They are recorded here and in the report. They were not fixed in Stage 3.0 because the stage is architecture-only; the owner should decide on the fix.
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| 1 | Cross-site file changes: the API accepted `POST` bodies without checking Origin or Content-Type. A cross-site form or `no-cors` fetch could create, rename or delete files inside the sandbox roots. Reproduced in this audit (create and delete of a probe folder) and, in Stage 3.0.1, with a real cross-site page in a browser: the unpatched backend deleted a test file and folder. | Critical | **Fixed in Stage 3.0.1.** Origin, Content-Type and session token checks on every change. Tests: `tests/security.test.js` (31) and `tests/browser/security.mjs` (13). |
+| 2 | Network exposure: the server listened on `0.0.0.0` by default with no authentication. | High | **Fixed in Stage 3.0.1.** Loopback by default; a non-loopback bind is refused unless `BANANA_ALLOW_NON_LOCAL=1` is set. |
+| 3 | Relative paths resolved against the server's working directory. | Low | **Fixed in Stage 3.0.1.** Refused with 400. |
+| 4 | Name collisions used `existsSync`, which ignores dangling symlinks, so a create could write through one. | Low | **Fixed in Stage 3.0.1.** Uses `lstat`. Test: "creating a folder over a dangling symlink". |
+| 5 | Toolbar buttons Rename, Cut, Copy and Delete in the File Manager stayed disabled after a row was selected by click, so those buttons were dead until another re-render. Found while testing the File Manager after the security change. | Medium (usability, not security) | **Fixed in Stage 3.0.1.** The toolbar state is updated on every selection change. Browser test B4 and B5 pass. |
+| 6 | Symlink and traversal escapes from the sandbox. | — | **Not found.** With the request checks disabled, all 20 filesystem tests still pass. The path sandbox was already sound. |
 
-1. **Cross-origin file writes (critical).** The API accepts `POST` bodies without checking `Content-Type` or `Origin`. Test run during this audit: a request with `Origin: https://evil.example` and a `text/plain` body created `/home/user/csrf-probe-tmp` and then deleted it, successfully. A web page the user visits could therefore create, rename or delete files inside the sandbox roots (the home folder by default) while the Banana OS server runs. The probe was removed afterwards.
-2. **Network exposure (high).** The server listens on `0.0.0.0` by default with no authentication. Anyone on the same network can use the whole file API within the roots.
-3. **Stale settings and no server-side state.** Not a security issue; noted as a limit.
-
-The fix for (1) and (2) is a small change to `server/index.js` (require `Content-Type: application/json`, reject unknown `Origin`, bind `127.0.0.1` by default, and add a per-session token). It is listed as an immediate item in the roadmap.
+**Still open or accepted (see ARCHITECTURE §10.4):** a same-user process can obtain the token; no Content-Security-Policy; reads are unauthenticated; a time-of-check/time-of-use race on symlinks; the whole home folder is a root; no TLS.
 
 ## 10. Changes made by this audit
 
 - Moved `docs/ARCHITECTURE.md` to `docs/LEGACY_WEB_PROTOTYPE.md` (content kept, one header note added).
 - Created a temporary file `~/csrf-probe-tmp` for the security test and removed it. Nothing else in the repository, the home folder or the workspace was modified.
+
+### Stage 3.0.1 changes (security remediation)
+
+- `server/lib/security.js` (new): request guard, session token, bind-address rules.
+- `server/index.js`: guard runs before every route; token injected into `index.html`; loopback default; no CORS.
+- `server/lib/fsService.js`: absolute paths required; collision checks use `lstat`.
+- `public/js/core/api.js`: sends the session token on POST; keeps the server's error code.
+- `public/js/apps/fileManager.js`: toolbar enablement updated on each selection change.
+- `tests/security.test.js` (new, 31 tests), `tests/browser/security.mjs` (new, 13 checks), `tests/backendApps.test.js` (terminal test now sends a valid request).
+- The Stage 2 smoke and Game Center browser suites were re-run against the patched server: 19/19 and 20/20 pass with 0 errors.

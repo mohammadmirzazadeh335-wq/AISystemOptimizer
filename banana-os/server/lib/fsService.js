@@ -91,9 +91,11 @@ export function createFsService({ roots = detectRoots() } = {}) {
   /** Resolves an existing path to its real location and checks the sandbox. */
   function resolveExisting(input) {
     if (typeof input !== 'string' || input.length === 0) throw new FsError(400, 'path is required');
+    // Relative paths would depend on the server's working directory, so refuse them.
+    if (!path.isAbsolute(input) || input.includes('\0')) throw new FsError(400, 'path must be absolute');
     let real;
     try {
-      real = fs.realpathSync(path.resolve(input));
+      real = fs.realpathSync(input);
     } catch {
       throw new FsError(404, 'path does not exist');
     }
@@ -109,12 +111,22 @@ export function createFsService({ roots = detectRoots() } = {}) {
     return target;
   }
 
+  /** True when something is at `p`, including a dangling symlink (lstat does not follow links). */
+  function occupied(p) {
+    try {
+      fs.lstatSync(p);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function uniqueName(dir, base) {
     let candidate = base;
     let i = 2;
     const ext = path.extname(base);
     const stem = ext ? base.slice(0, -ext.length) : base;
-    while (fs.existsSync(path.join(dir, candidate))) {
+    while (occupied(path.join(dir, candidate))) {
       candidate = `${stem} ${i}${ext}`;
       i += 1;
     }
@@ -195,7 +207,7 @@ export function createFsService({ roots = detectRoots() } = {}) {
       const from = resolveExisting(input);
       if (isRootPath(from)) throw new FsError(403, 'a root location cannot be renamed');
       const to = childOf(path.dirname(from), newName);
-      if (fs.existsSync(to)) throw new FsError(409, 'an item with that name already exists');
+      if (occupied(to)) throw new FsError(409, 'an item with that name already exists');
       fs.renameSync(from, to);
       return { path: to };
     },

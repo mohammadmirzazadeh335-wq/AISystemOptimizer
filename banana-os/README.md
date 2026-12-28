@@ -15,8 +15,9 @@ Requirements: Node.js 18.15 or newer. No npm install is needed (zero dependencie
 
 ```bash
 cd banana-os
-npm start            # http://localhost:8080  (set PORT / HOST to change)
-npm test             # 85 unit tests: file-system sandbox, metrics, games, library, calculator, backend apps
+npm start            # http://localhost:8080  (loopback only; PORT changes the port. A non-local HOST needs BANANA_ALLOW_NON_LOCAL=1 — see ARCHITECTURE §10.3)
+npm test             # 116 unit tests: file-system sandbox, request security, metrics, games, library, calculator, backend apps
+npm run test:security-browser   # optional: real cross-site attack and UI checks (needs puppeteer-core and CHROME_PATH)
 # Browser checks need puppeteer-core and CHROME_PATH; see docs/STAGE2_FINAL_REPORT.md
 ```
 
@@ -69,4 +70,4 @@ Banana OS is moving to a native desktop on **Bazzite (KDE Plasma, KWin, Wayland)
 - [docs/ROADMAP.md](docs/ROADMAP.md): Stages 3.0–3.5 with acceptance criteria
 - [docs/LEGACY_WEB_PROTOTYPE.md](docs/LEGACY_WEB_PROTOTYPE.md): the previous web architecture
 
-No native code exists yet. The web prototype has a known security issue in its API; see ARCHITECTURE §10.1.
+No native code exists yet. The web prototype's API was secured in Stage 3.0.1: it listens on `127.0.0.1` by default, and every change needs an allowed Origin, `application/json` and a per-session token. Non-local binding needs an explicit opt-in (`BANANA_ALLOW_NON_LOCAL=1`). See ARCHITECTURE §10 for the details and the residual risks.

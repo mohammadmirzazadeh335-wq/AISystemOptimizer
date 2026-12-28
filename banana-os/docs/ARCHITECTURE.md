@@ -223,7 +223,9 @@ Rules for the image:
 
 | Boundary | Protection | Status |
 |---|---|---|
-| Web prototype HTTP API | None. Accepts cross-origin writes and binds to all interfaces. | **Existing, critical issue.** See §10.1. |
+| Web prototype HTTP API, from other web pages | Host, Sec-Fetch-Site, Origin, Content-Type and a session token on every change (§10.2) | **Existing, fixed in Stage 3.0.1.** Residual limits in §10.4. |
+| Web prototype HTTP API, from the network | Binds to `127.0.0.1` by default. A non-loopback bind needs `BANANA_ALLOW_NON_LOCAL=1` (§10.3). | **Existing, fixed in Stage 3.0.1.** |
+| Web prototype file access | Every path is resolved with `realpath` and must stay inside the roots. Symlink escapes are refused (§10.2). | **Existing, sound.** Verified by tests in Stage 3.0.1. |
 | Native apps ↔ files | Flatpak permissions and portals | Planned |
 | Native services ↔ session bus | Only the same user's session can call them. Any process running as the same user can still call them; methods that change state must validate input and report errors. | Planned |
 | Privileged operations | polkit, default deny | Planned |
@@ -231,16 +233,65 @@ Rules for the image:
 | Game binaries | Not run by Banana. Run by Steam, Proton or the user's launcher, in their own sandbox or process. | Planned |
 | Telemetry | None planned. Any future network call is listed in the privacy notes. | Planned |
 
-### 10.1 The web prototype API (existing, must be fixed or retired)
+### 10.1 What was wrong (root cause, Stage 3.0.1)
 
-The audit found that `POST` requests with `Content-Type: text/plain` are accepted from any origin, so a web page can create and delete files inside the sandbox roots while the server runs. The server also listens on all interfaces. The prototype is not shipped in the image, so the risk ends at the prototype's use. Until then, the server should bind to `127.0.0.1`, require `application/json`, reject unknown `Origin` headers, and use a per-session token. This is a small, separate fix and is in the roadmap.
+- **Cross-site writes.** The API had no authentication and no origin check. `readBody` parsed any body, so a web page could send `POST /api/fs/delete` or `POST /api/fs/mkdir` to the local server with a form or a `no-cors` `fetch`. The browser sent the request and the server acted on it. The file-path sandbox did not help, because the attack used paths that were inside the allowed roots.
+- **Network exposure.** The server listened on `0.0.0.0` by default, so the same unauthenticated API was reachable from other machines on the network.
+- **What was not wrong.** The path sandbox held: with the request checks disabled, every symlink, traversal and absolute-path test still passed. The flaw was request authorisation, not path resolution.
+
+### 10.2 Controls in place (Stage 3.0.1)
+
+Implemented in `server/lib/security.js` and applied to every request in `server/index.js` before any route, file access, launcher or terminal runs. Checks run in this order and the first failure stops the request:
+
+1. **Host header** must be `localhost`, `127.0.0.1` or `[::1]` with the server's port (or an explicitly configured host). This blocks DNS rebinding.
+2. **Cross-site requests** (`Sec-Fetch-Site: cross-site`) are refused, for reads and changes.
+3. **Changes (POST)** need an **Origin** that exactly matches an allowed origin. A missing or unknown Origin is refused (403).
+4. **Changes** need `Content-Type: application/json` (parameters such as `charset` are allowed). Anything else is refused (415). This check describes the request shape; it is not CSRF protection on its own.
+5. **Changes** need the **session token** in the `X-Banana-Session` header. The token is 32 random bytes (base64url), created when the server starts, compared in constant time. A missing token gets 401 `token-missing`, a wrong one 401 `token-invalid`.
+6. **No CORS.** No `Access-Control-*` header is ever sent, and `OPTIONS` requests are refused (405). Other origins cannot read responses.
+7. **Responses** carry `Cross-Origin-Resource-Policy: same-origin` and `X-Content-Type-Options: nosniff`.
+
+The token reaches the browser only inside the `index.html` that the server itself serves (`<meta name="banana-session">`). The front end reads it once and sends it on every change. Reads (GET) do not need the token, because media elements cannot send headers; they are protected by checks 1, 2 and by the browser's same-origin policy.
+
+Every rejection returns a plain-language message (for example "Blocked: session token is invalid or expired. Reload Banana OS to start a new session."). The File Manager shows it as a notification, so a user sees why an action did not happen.
+
+Filesystem changes made in Stage 3.0.1 (on top of the sandbox that already existed):
+
+- Relative paths are refused (400). Before, they resolved against the server's working directory.
+- Name collisions check the link itself (`lstat`), so a dangling symlink is never written through. Before, `existsSync` ignored dangling links.
+
+### 10.3 Bind address and non-local binding
+
+- The default bind address is **`127.0.0.1`**. Only programs on the same machine can connect.
+- `HOST` changes the bind address. A non-loopback value (for example `0.0.0.0` or a LAN address) is **refused at start-up** unless `BANANA_ALLOW_NON_LOCAL=1` is also set.
+- With `BANANA_ALLOW_NON_LOCAL=1` the server starts and prints a warning. The operator must also list the origins and hosts that will be used, with `BANANA_ALLOWED_ORIGINS` (full origins, for example `https://files.example:8443`) and `BANANA_ALLOWED_HOSTS` (Host values, for example `192.168.1.20:8080`). Anything not listed is refused.
+
+**Security implications of a non-local bind:**
+
+- Anyone who can reach the port can read files in the allowed roots (by default the whole home folder) with `GET` requests, because reads need no token.
+- The traffic is plain HTTP. Nothing encrypts the token or the file contents. Use it only on a network you trust, or put a TLS proxy in front of it and list the proxy's origin.
+- The token is still required for changes, and the Origin check still applies, so a page on another machine cannot change files without the token. A person or program on the network can obtain the page (and so the token) because the page is served without authentication. Treat a non-local bind as exposing the file-read API to the network.
+- The start-up warning is printed each time the server starts this way.
+
+### 10.4 Residual risks and limits
+
+| Risk | Why it remains | Mitigation or next step |
+|---|---|---|
+| A program running as the same user can read the page, obtain the token and call the API | The token protects against web pages, not against code already running as the user. Localhost is reachable by every process of that user. | Accepted for the prototype. The native design uses session-bus identity and polkit (ARCHITECTURE §6). |
+| Any script that runs on the Banana OS page can use the token | Cross-site scripting in the UI would expose the token. The UI escapes names with `escapeHtml`, but there is no Content-Security-Policy. | Add a Content-Security-Policy in the native shell; keep escaping rules tested. |
+| File reads (GET) need no token | Media and image elements cannot send custom headers | Protected by the Host check, Sec-Fetch-Site and the same-origin policy. A future change could use a short-lived URL token. |
+| Time-of-check/time-of-use race on symlinks | Paths are checked, then used. Another process of the same user could swap a directory for a symlink in between. | Accepted for the prototype (same-user attacker). Native code should use `openat`-style operations. |
+| The whole home folder is a root | A valid session can change any file in home. This is by design for the File Manager. | Narrow the roots or add a per-folder permission prompt in the native File Manager. |
+| The session token changes on every restart and never expires | The page must be reloaded after a restart. | The UI tells the user to reload (tested). |
+| No TLS | Loopback only in normal use | Required before any non-local use (see §10.3). |
+| Sandbox platforms may forward loopback ports to other addresses | Observed in this development sandbox: a port the server listens on at `127.0.0.1` was reachable through the sandbox's interface address. The request was then refused by the Host check. | The guard, not the bind address alone, is what protects the API in that case. |
 
 ## 11. Existing, planned and experimental: summary
 
 | Item | Status |
 |---|---|
-| Web prototype (HTML/CSS/JS + Node.js) | **Existing.** Tested (85 unit tests, browser checks). Design reference only. |
-| Prototype API security | **Existing, flawed.** Fix or retire. |
+| Web prototype (HTML/CSS/JS + Node.js) | **Existing.** Tested (116 unit tests, browser checks). Design reference only. |
+| Prototype API security | **Existing, fixed in Stage 3.0.1** (loopback bind, Origin, Content-Type, session token, no CORS). Residual limits in §10.4. |
 | Pure game rules (chess, solitaire, Connect Four, Minesweeper) | **Existing.** Reused in the native project. |
 | Bazzite as base image | **Planned.** Not yet installed or tested. |
 | Variant choice (`bazzite`, `bazzite-nvidia`, `bazzite-deck`) | **Planned.** Decision in Stage 3.1 based on the VM and the first hardware target. |
@@ -275,7 +326,7 @@ The audit found that `POST` requests with `Content-Type: text/plain` are accepte
 | The Notification Center cannot read Plasma's history | Missing feature | Show "Not available"; rely on the tray |
 | GPU acceleration is not available in the VM | Rendering and performance tests are not valid | Do not claim GPU results from the VM. Test on real hardware. Record the renderer string. |
 | Steam or Proton behaviour changes | Game launch breaks | Launch through Steam's own URI; test each supported game; do not guarantee a game |
-| Web prototype API exploited while running | Files deleted or overwritten | Fix §10.1 now; retire the prototype API from any shared setup |
+| Web prototype API used from another web page | Files deleted or overwritten | **Fixed in Stage 3.0.1** (§10.2). Residual risks in §10.4. Retire the prototype API from any shared setup. |
 | Image updates break user settings | Settings lost | Schema versions, atomic writes, migration tests |
 | Repository contains an unrelated Windows product | Confusion, larger clone | Documented in the audit; a decision on splitting is needed (Q6) |
 | Scope creep into a kernel, compositor or installer | Schedule failure | Out of scope by rule; each stage has acceptance criteria |

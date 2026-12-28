@@ -25,13 +25,15 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 **Acceptance (Stage 3.0):**
 - [ ] All seven Stage 3.0 documents exist and cross-reference correctly (checked by link check: 0 broken internal links).
-- [ ] Prototype unit tests pass: `npm test` reports 85 of 85.
+- [x] Prototype unit tests pass: `npm test` reports 116 of 116 (after Stage 3.0.1).
 - [ ] No file of the prototype is deleted; the only move is `ARCHITECTURE.md` → `LEGACY_WEB_PROTOTYPE.md`.
 - [ ] No native code is added; no ISO is built.
 - [ ] The owner approves the architecture (Q1–Q8 answered or deferred explicitly).
 
-**Immediate fix (before Stage 3.1 begins, recommended):**
-- [ ] Prototype API hardening (ARCHITECTURE §10.1): `application/json` required, unknown `Origin` rejected, default bind to `127.0.0.1`, per-session token. Acceptance: the probe from the audit returns an error and creates no file; `npm test` still passes; browser smoke test still passes.
+**Immediate fix: Stage 3.0.1 – done (pending owner approval of Stage 3.1):**
+- [x] Prototype API hardening (ARCHITECTURE §10.2): Origin, `application/json`, per-session token, Host and Sec-Fetch-Site checks, no CORS; default bind `127.0.0.1`. Evidence: the audit probe returns 403 and creates nothing; `tests/security.test.js` 31/31; `tests/browser/security.mjs` 13/13 (a real cross-site page cannot create or delete files); `npm test` 116/116; smoke 19/19; Game Center 20/20; 0 page or console errors.
+- [x] File Manager toolbar fix found in the same review (Rename, Cut, Copy, Delete stayed disabled after a click-selection).
+- [ ] Residual risks accepted or planned (ARCHITECTURE §10.4). None is blocking for Stage 3.1 planning; the owner should confirm.
 
 ## Stage 3.1 – Bazzite development environment — Planned (not started)
 
@@ -123,7 +125,8 @@ Startup, login, desktop, dock, menu bar, windows, File Manager (sandboxed backen
 
 ## Known open issues
 
-- **Prototype API cross-origin write and network exposure** (critical and high). See ARCHITECTURE §10.1 and the immediate fix above.
+- **Prototype API residual risks** (ARCHITECTURE §10.4): same-user processes can obtain the token; no Content-Security-Policy; file reads are unauthenticated; symlink time-of-check race; no TLS; the whole home folder is a root.
+- The original cross-origin write and network exposure are fixed in Stage 3.0.1.
 - Rename/Delete ghost label in headless Chromium with GPU compositing on. Not resolved in a GPU browser; not declared fixed.
 - Control Center light-tile browser check accepts either state, so it is weak.
 - `tests/browser/smoke.mjs` exit code is non-zero although every check passes; cause not yet diagnosed.
